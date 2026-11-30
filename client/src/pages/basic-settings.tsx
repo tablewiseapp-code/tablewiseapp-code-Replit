@@ -16,14 +16,12 @@ import { personalizeURL } from "@/hooks/use-cook-now";
 import { setGuestChoice, switchPerson, useAccountCopy, type Me } from "@/lib/account-copy";
 import { allergens, cuisines, dietPatterns, foodPrefIds } from "@shared/food-rules";
 import { selectableDevices } from "@/lib/device-requirements";
-import { mealSlots, type MealSlot } from "@/lib/meal-plan";
 import { recipeNutrients } from "@shared/recipe-nutrition";
-import { type RecipeViewData } from "@/components/recipe-summary";
-import { RecipeCard } from "@/components/recipe-card";
+import { RecipeCard, type RecipeCardData } from "@/components/recipe-card";
 import { Radio } from "@/components/household-controls";
 import {
-  cookingPrefKeys, emptyMember, recipeDetails, householdServings, leftoverOptions, mealRecipeTypes, mealTimeLimits, noveltyOptions, portionSizes, servingLimits,
-  useBasicSettings, varietyOptions, type BasicSettings, type IngredientChoice, type MealRule, type Member,
+  cookingPrefKeys, emptyMember, recipeDetails, householdServings, portionSizes, servingLimits,
+  useBasicSettings, type BasicSettings, type IngredientChoice, type Member,
 } from "@/lib/basic-settings";
 
 // Shared .chip (index.css). aria-pressed chips get their check mark from CSS; radios/switches add one explicitly.
@@ -158,35 +156,6 @@ function Badge({ hard }: { hard: boolean }) {
 }
 const Note = ({ children, testid }: { children: ReactNode; testid?: string }) => <p className="mt-4 rounded-lg bg-muted p-3 text-sm text-muted-foreground" data-testid={testid}>{children}</p>;
 
-/** "Breakfast · Meatless · 15 min" */
-const mealRuleSummary = (t: ReturnType<typeof useSettingsCopy>, meal: MealSlot, rule: MealRule) =>
-  [t(`meal_${meal}`), t(`mealType_${rule.type}`), rule.max === null ? t("mealTimeDefaultShort") : rule.max === "none" ? t("noLimit") : t("minutes", { n: rule.max })].join(" · ");
-
-function MealRuleCard({ meal, rule, onChange }: { meal: MealSlot; rule: MealRule; onChange: (patch: Partial<MealRule>) => void }) {
-  const t = useSettingsCopy();
-  const id = `meal-rule-${meal.toLowerCase()}`;
-  return (
-    <details className="rounded-xl border border-border bg-card px-3" data-testid={id}>
-      <summary className="flex min-h-11 cursor-pointer items-center text-base font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" data-testid={`${id}-summary`}>
-        {mealRuleSummary(t, meal, rule)}
-      </summary>
-      <div className="pb-3">
-        <Choice label={t("recipeType")} options={mealRecipeTypes} value={rule.type} labelOf={v => t(`mealType_${v}`)} onChange={type => onChange({ type })} testid={`${id}-type`} />
-        <div className="mt-4">
-          <label className="text-base font-medium text-foreground" htmlFor={`${id}-time`}>{t("mealMaxTime")}</label>
-          <select id={`${id}-time`} value={rule.max ?? ""} data-testid={`${id}-time`}
-            onChange={e => onChange({ max: e.target.value === "" ? null : e.target.value === "none" ? "none" : Number(e.target.value) as MealRule["max"] })}
-            className={field}>
-            <option value="">{t("mealTimeDefault")}</option>
-            {mealTimeLimits.map(m => <option key={m} value={m}>{t("minutes", { n: m })}</option>)}
-            <option value="none">{t("noLimit")}</option>
-          </select>
-        </div>
-      </div>
-    </details>
-  );
-}
-
 function MemberCard({ member, index, onChange, onRemove }: { member: Member; index: number; onChange: (m: Member) => void; onRemove: () => void }) {
   const t = useSettingsCopy();
   const [open, setOpen] = useState(false);
@@ -304,7 +273,7 @@ function AccountCard() {
 }
 
 /** Settings → Recipe View preview: a sample with every value filled in, so each choice shows. */
-const sampleRecipe: RecipeViewData = {
+const sampleRecipe: Omit<RecipeCardData, "title"> = {
   id: "sample", servings: "4", ingredients: ["chicken thighs", "lemon", "rice"], prepTime: 10, cookTime: 25, tags: ["glutenfree", "dairyfree"], equipment: ["toolOven"],
   perServing: { calories: 520, protein: 32, carbs: 45, fat: 14, sugars: 3, fiber: 4, sodium: 610 },
 };

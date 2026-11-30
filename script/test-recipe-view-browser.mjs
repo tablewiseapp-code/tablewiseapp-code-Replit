@@ -45,7 +45,10 @@ try {
   await ev(`fetch("/api/household-settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version: 2, rev: 1, setup: { status: "skipped" } }) })`);
   await ev(`localStorage.setItem("tablewise:nutrition-details:v1", "true"); localStorage.removeItem("tablewise_basic_settings")`);
   await go("/settings", `Boolean(${q("section-recipe-view")})`);
-  await click("section-recipe-view-toggle");
+  eq(await ev(`[...document.querySelectorAll('[data-testid^="section-"][data-state]')][0]?.dataset.testid`), "section-recipe-view", "Recipe View is the first section");
+  ok((await ev(`${q("recipe-view-preview-img")}?.getAttribute("src")`)).includes("/chicken-"), "sample card shows a chicken photo before anything is opened");
+  eq(await ev(`${q("recipe-view-customize")}.open`), false, "Customize recipe cards starts collapsed");
+  await ev(`${q("recipe-view-customize")}.open = true`); // Recipe View is open by default; its controls wait under Customize recipe cards
   await until(`Boolean(${q("recipe-view-nutrition")})`, "Recipe View opens");
   eq(await ev(`${q("recipe-view-nutrition")}.getAttribute("aria-checked")`), "true", "legacy Show nutrition kept");
   eq(await text("recipe-view-preview-rows-nutrition"), "Per serving Calories 520 kcal Protein 32 g Fat 14 g Fiber 4 g", "defaults: Calories, Protein, Fat, Fiber");
@@ -69,7 +72,7 @@ try {
 
   // Survives a reload.
   await go("/settings", `Boolean(${q("section-recipe-view")})`);
-  await click("section-recipe-view-toggle");
+  await ev(`${q("recipe-view-customize")}.open = true`); // Recipe View is open by default; its controls wait under Customize recipe cards
   await until(`Boolean(${q("recipe-view-preview-rows-details")})`, "after reload");
   eq(await text("recipe-view-preview-rows-nutrition"), "Per serving Calories 520 kcal Protein 32 g Fat 14 g Sugars 3 g Fiber 4 g", "reload keeps nutrients");
 
@@ -98,7 +101,7 @@ try {
   await until(`${q("nutrition-details-toggle")}.getAttribute("aria-checked") === "false" && !document.querySelector('[data-testid$="-nutrition"][data-testid^="meals-catalog-view-"]')`, "Week switch off hides nutrition");
   await until(`fetch("/api/household-settings").then(r => r.json()).then(s => s?.recipeView?.showNutrition === false)`, "Week switch saved");
   await go("/settings", `Boolean(${q("section-recipe-view")})`);
-  await click("section-recipe-view-toggle");
+  await ev(`${q("recipe-view-customize")}.open = true`); // Recipe View is open by default; its controls wait under Customize recipe cards
   await until(`Boolean(${q("recipe-view-nutrition")})`, "settings open");
   eq(await ev(`${q("recipe-view-nutrition")}.getAttribute("aria-checked")`), "false", "Settings shows the Week change");
   await click("recipe-view-nutrition");
