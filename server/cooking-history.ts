@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, max } from "drizzle-orm";
 import { cookingPhotos, cookingSessions, type CookingSession } from "@shared/schema";
 
 type Database = Omit<typeof import("./db").db, "$client">;
@@ -8,11 +8,14 @@ export const MAX_PHOTOS_PER_OWNER = 200;
 /** The client-facing view: never the owner identity. */
 export type CookingSessionView = Omit<CookingSession, "ownerId"> & { photoIds: string[] };
 export type CookingPatch = { rating?: number | null; notes?: string | null };
+export type MadeRecipe = { recipeId: string; times: number; last: string };
 export type PhotoResult = { kind: "added"; id: string } | { kind: "not_found" } | { kind: "full" };
 
 /** Every method is owner-scoped: another owner's session or photo reads as missing. */
 export type CookingStore = {
   list(ownerId: string, recipeId: string): Promise<CookingSessionView[]>;
+  /** Each recipe the owner made ("I made it"): how many times and when last, last made first. */
+  made(ownerId: string): Promise<MadeRecipe[]>;
   /** Idempotent for the same owner and id. Undefined if the id belongs to another owner. Throws on an unknown recipe (FK). */
   create(ownerId: string, id: string, recipeId: string): Promise<CookingSessionView | undefined>;
   update(ownerId: string, id: string, patch: CookingPatch): Promise<CookingSessionView | undefined>;
@@ -46,6 +49,12 @@ export function databaseCookingStore(connection?: Database): CookingStore {
         .where(and(eq(cookingSessions.ownerId, ownerId), eq(cookingSessions.recipeId, recipeId)))
         .orderBy(desc(cookingSessions.cookedAt), desc(cookingSessions.createdAt));
       return withPhotos(db, rows);
+    },
+    async made(ownerId) {
+      const rows = await (await database()).select({ recipeId: cookingSessions.recipeId, times: count(), last: max(cookingSessions.cookedAt) })
+        .from(cookingSessions).where(eq(cookingSessions.ownerId, ownerId)).groupBy(cookingSessions.recipeId);
+      return rows.map(r => ({ recipeId: r.recipeId, times: Number(r.times), last: new Date(r.last!).toISOString() }))
+        .sort((a, b) => b.last.localeCompare(a.last));
     },
     async create(ownerId, id, recipeId) {
       const db = await database();

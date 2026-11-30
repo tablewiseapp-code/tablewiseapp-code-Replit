@@ -59,9 +59,11 @@ export default function RecipeList() {
   const mine = useQuery<MyRecipes>({ queryKey: myRecipesKey }).data;
   const byId = new Map(recipes.map(recipe => [recipe.id, recipe]));
   const pick = (ids: string[] = []) => ids.map(id => byId.get(id)).filter((recipe): recipe is Recipe => !!recipe);
+  const made = new Map((mine?.made ?? []).map(m => [m.recipeId, m]));
   const sections = [
     { key: "liked", recipes: pick(mine?.liked) },
     { key: "imported", recipes: pick(mine?.imported) },
+    { key: "made", recipes: pick(mine?.made?.map(m => m.recipeId)) },
     { key: "all", recipes },
   ];
 
@@ -136,7 +138,7 @@ export default function RecipeList() {
                       {t(`recipes.${section.key}`)} <span className="font-normal">({section.recipes.length})</span>
                     </h2>
                   </summary>
-                  <RecipeGrid recipes={section.recipes} />
+                  <RecipeGrid recipes={section.recipes} made={made} />
                 </details>
               </section>
             ))}
@@ -148,7 +150,9 @@ export default function RecipeList() {
 }
 
 
-function RecipeGrid({ recipes }: { recipes: Recipe[] }) {
+function RecipeGrid({ recipes, made }: { recipes: Recipe[]; made: Map<string, { times: number; last: string }> }) {
+  const { t, lang } = useI18n();
+  const day = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short" });
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
       {recipes.map(recipe => (
@@ -156,6 +160,8 @@ function RecipeGrid({ recipes }: { recipes: Recipe[] }) {
           titleTestId={`text-recipe-title-${recipe.id}`} corner={<RecipeLikeButton recipeId={recipe.id} />}
           ids={{ meta: `text-recipe-info-${recipe.id}`, view: `recipe-view-${recipe.id}`, img: `img-recipe-${recipe.id}`, example: `example-photo-${recipe.id}` }}>
           <div className="text-sm text-muted-foreground"><RecipeCreditLine recipe={recipe} /></div>
+          {made.has(recipe.id) && <p className="text-sm text-muted-foreground" data-testid={`text-recipe-made-${recipe.id}`}>
+            {t("recipes.madeTimes", { count: made.get(recipe.id)!.times, date: day.format(new Date(made.get(recipe.id)!.last)) })}</p>}
         </RecipeCard>
       ))}
     </div>

@@ -63,7 +63,7 @@ Use these words in UI copy, code names and docs. Do not introduce synonyms.
 | **Dish** | One planned batch: a recipe cooked once on a date, with its serving dates and portions. "Make X servings" is its total. Another batch of the same recipe is a separate dish. A dish can also be only a name with no recipe yet ("No recipe yet"; 2026-11-29). |
 | **Serving date** | A date a dish is eaten, on or after its cooking day (up to the end of the next week), with adults and kids or a direct number of servings. |
 | **Catalog** | The shared recipe collection every visitor sees. The UI calls it "Recipes". It is not personal. |
-| **Liked recipe** | A catalog recipe the person marked with the heart. Private to its owner. On Recipes, "Liked" and "Imported by me" sit above "All recipes" (product owner, 2026-11-18). |
+| **Liked recipe** | A catalog recipe the person marked with the heart. Private to its owner. On Recipes, "Liked", "Imported by me" and "Made" (recipes with an "I made it", last made first; 2026-11-29) sit above "All recipes" (product owner, 2026-11-18), and every card of a recipe the person made says "Made 3× · last 20 Nov". |
 | **Recipe** | A catalog entry: title, ingredients, steps, times, credit, tags. |
 | **Credit** | Who a recipe is attributed to (TableWise, a named source, or AI-generated). Always shown. |
 | **Idea** | An AI-generated recipe suggestion in My Ideas, before it is saved to the catalog. |

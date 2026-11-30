@@ -75,7 +75,8 @@ export async function deleteRecipe(id: string): Promise<void> {
   if (!res.ok) throw new Error("Failed to delete recipe");
 }
 
-export type MyRecipes = { liked: string[]; imported: string[] };
+/** made: from "I made it" (cooking sessions), last made first. */
+export type MyRecipes = { liked: string[]; imported: string[]; made?: { recipeId: string; times: number; last: string }[] };
 export const myRecipesKey = ["/api/my-recipes"];
 
 export async function setRecipeLiked(id: string, liked: boolean): Promise<void> {

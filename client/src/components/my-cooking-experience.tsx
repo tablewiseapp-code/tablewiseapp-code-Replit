@@ -1,3 +1,4 @@
+import { myRecipesKey } from "@/lib/storage";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ImagePlus, X } from "lucide-react";
@@ -48,8 +49,10 @@ export function MyCookingExperience({ recipeId }: { recipeId: string }) {
   const [retryId, setRetryId] = useState<string | null>(null); // a failed attempt is retried with the same id
   const [justMade, setJustMade] = useState<string | null>(null);
   const [error, setError] = useState<"record" | "undo" | null>(null);
-  const setSessions = (update: (sessions: CookingSession[]) => CookingSession[]) =>
+  const setSessions = (update: (sessions: CookingSession[]) => CookingSession[]) => {
     queryClient.setQueryData<CookingSession[]>(cookingKey(recipeId), previous => update(previous ?? []));
+    void queryClient.invalidateQueries({ queryKey: myRecipesKey }); // Recipes' Made section and counts
+  };
   const patchSession = (id: string, update: (session: CookingSession) => CookingSession) =>
     setSessions(sessions => sessions.map(session => session.id === id ? update(session) : session));
 

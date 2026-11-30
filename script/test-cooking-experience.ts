@@ -76,6 +76,11 @@ async function main() {
     // A retried request with the same id is the same session, not a duplicate.
     assert.equal((await request("POST", "/api/cooking-sessions", { body: { id: first, recipeId: recipe.id }, cookie: alice })).status, 201);
     assert.equal((await request("GET", `/api/cooking-sessions?recipeId=${recipe.id}`, { cookie: alice })).data.length, 1);
+    // Recipes' Made section: one entry per recipe, with the count and the last time; another owner sees none.
+    const mine = (await request("GET", "/api/my-recipes", { cookie: alice })).data;
+    assert.deepEqual(mine.made.map((m: { recipeId: string; times: number }) => [m.recipeId, m.times]), [[recipe.id, 1]]);
+    assert.ok(!Number.isNaN(Date.parse(mine.made[0].last)));
+    assert.deepEqual((await request("GET", "/api/my-recipes", { cookie: bob })).data.made, []);
     assert.equal((await request("POST", "/api/cooking-sessions", { body: { id: id(), recipeId: "missing" }, cookie: alice })).status, 404);
     assert.equal((await request("POST", "/api/cooking-sessions", { body: { id: "nope", recipeId: recipe.id }, cookie: alice })).status, 400);
 

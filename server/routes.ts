@@ -746,10 +746,10 @@ Rules:
       res.status(204).end(); // already gone is fine
     } catch { cookingFailed(res, "home_task_delete"); }
   });
-  // My recipes on /recipes: liked and imported recipe ids. Private to the owner.
+  // My recipes on /recipes: liked and imported recipe ids, and the recipes made ("I made it") with counts. Private to the owner.
   app.get("/api/my-recipes", async (req, res) => {
     const owner = security.owner(req, res, false);
-    try { res.json(owner ? await recipeMarks.list(owner) : { liked: [], imported: [] }); }
+    try { res.json(owner ? { ...await recipeMarks.list(owner), made: await cooking.made(owner) } : { liked: [], imported: [], made: [] }); }
     catch { cookingFailed(res, "my_recipes_list"); }
   });
   app.put("/api/recipe-likes/:id", async (req, res) => {
