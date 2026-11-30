@@ -105,6 +105,9 @@ function DishCard({ batch, props, onOpen, stacked }: { batch: Batch; props: Prop
   const tried = useRef(new Set<string>());
   const removeDish = useRemoveDish(props);
   const recipe = recipes.get(batch.recipeId);
+  // Hooks run before the early return below.
+  const { target, move: moveMeal } = useMoveMeal(props, batch, recipe?.title ?? "");
+  const meal = mealOf(batch);
   if (!recipe) return isNamed(batch) ? <NamedDishCard batch={batch} props={props} onOpen={onOpen} /> : null;
   const recipeYield = yieldOf(batch, recipe);
   const total = batchTotal(batch, baseServings(recipe.servings));
@@ -124,18 +127,6 @@ function DishCard({ batch, props, onOpen, stacked }: { batch: Batch; props: Prop
     props.onPicked?.(pick.id);
     toastApi.toast({ title: t("swapped", { title: pick.title }), action: <ToastAction altText={t("undo")} data-testid="undo-try-another"
       onClick={() => commit(p => swapBatch(p, batch.id, recipe.id))}>{t("undo")}</ToastAction> });
-  };
-  // Move to lunch / Move to dinner: same cooking day, even when the other meal is not planned in Settings (this plan only).
-  const meal = mealOf(batch);
-  const target: MealSlot | null = meal === "Lunch" ? "Dinner" : meal === "Dinner" ? "Lunch" : null;
-  const moveMeal = () => {
-    if (!target) return;
-    if (!commit(p => moveToMeal(p, batch.id, target))) {
-      // The plan was not changed, so the dish stays where it was; Try again repeats the move.
-      toastApi.toast({ title: t("saveFailed"), variant: "destructive", action: <ToastAction altText={t("retry")} data-testid="retry-move-meal" onClick={moveMeal}>{t("retry")}</ToastAction> });
-      return;
-    }
-    toastApi.toast({ title: t(target === "Lunch" ? "movedToLunch" : "movedToDinner", { title: recipe.title }) });
   };
   // Each later part carries its "·", so a wrapped line never starts or ends with one.
   const part = "inline-flex items-center gap-1.5 before:content-['·'] before:text-muted-foreground";
@@ -171,11 +162,7 @@ function DishCard({ batch, props, onOpen, stacked }: { batch: Batch; props: Prop
             aria-label={t("tryAnotherFor", { title: recipe.title })} title={t("tryAnother")} data-testid={`try-another-${batch.id}`}>
             <RefreshCw className="h-5 w-5" aria-hidden="true" />
           </button>
-          {target && <button type="button" className={`${icon} hover:text-foreground`} onClick={moveMeal}
-            aria-label={t(target === "Lunch" ? "moveToLunchFor" : "moveToDinnerFor", { title: recipe.title })} title={t(target === "Lunch" ? "moveToLunch" : "moveToDinner")}
-            data-testid={`move-meal-${batch.id}`}>
-            {target === "Lunch" ? <MoveUp className="h-5 w-5" aria-hidden="true" /> : <MoveDown className="h-5 w-5" aria-hidden="true" />}
-          </button>}
+          {target && <MoveMealButton batch={batch} title={recipe.title} target={target} onClick={moveMeal} />}
           <button type="button" className={`${icon} hover:text-destructive`} onClick={remove}
             aria-label={t("removeDishFor", { title: recipe.title })} title={t("removeDish")} data-testid={`remove-${batch.id}`}>
             <Trash2 className="h-5 w-5" aria-hidden="true" />
@@ -185,6 +172,35 @@ function DishCard({ batch, props, onOpen, stacked }: { batch: Batch; props: Prop
       </div>
     </div>
   );
+}
+
+/** Move to lunch / Move to dinner: same cooking day, even when the other meal is not planned in Settings (this plan only).
+ * `target` is null for a breakfast. */
+function useMoveMeal(props: Props, batch: Batch, title: string) {
+  const t = usePlannerCopy();
+  const toastApi = useToast();
+  const meal = mealOf(batch);
+  const target: MealSlot | null = meal === "Lunch" ? "Dinner" : meal === "Dinner" ? "Lunch" : null;
+  const move = () => {
+    if (!target) return;
+    if (!props.commit(p => moveToMeal(p, batch.id, target))) {
+      // The plan was not changed, so the dish stays where it was; Try again repeats the move.
+      toastApi.toast({ title: t("saveFailed"), variant: "destructive", action: <ToastAction altText={t("retry")} data-testid="retry-move-meal" onClick={move}>{t("retry")}</ToastAction> });
+      return;
+    }
+    toastApi.toast({ title: t(target === "Lunch" ? "movedToLunch" : "movedToDinner", { title }) });
+  };
+  return { target, move };
+}
+
+/** A Move to lunch / Move to dinner icon button, labelled with the dish's name. */
+function MoveMealButton({ batch, title, target, onClick }: { batch: Batch; title: string; target: MealSlot; onClick: () => void }) {
+  const t = usePlannerCopy();
+  return <button type="button" className={`inline-flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground ${focus}`} onClick={onClick}
+    aria-label={t(target === "Lunch" ? "moveToLunchFor" : "moveToDinnerFor", { title })} title={t(target === "Lunch" ? "moveToLunch" : "moveToDinner")}
+    data-testid={`move-meal-${batch.id}`}>
+    {target === "Lunch" ? <MoveUp className="h-5 w-5" aria-hidden="true" /> : <MoveDown className="h-5 w-5" aria-hidden="true" />}
+  </button>;
 }
 
 /** Remove dish with Undo, the same for every dish card. */
@@ -206,6 +222,7 @@ function NamedDishCard({ batch, props, onOpen }: { batch: Batch; props: Props; o
   const dates = useDateText(props.lang);
   const remove = useRemoveDish(props);
   const name = batch.name ?? "";
+  const { target, move } = useMoveMeal(props, batch, name);
   const total = batchTotal(batch, null);
   const covered = dates.covered(batch.cookDate, batch.serves.map(s => s.date));
   const write = `/import?${new URLSearchParams({ name, dish: batch.id, week: props.week })}`;
@@ -226,6 +243,7 @@ function NamedDishCard({ batch, props, onOpen }: { batch: Batch; props: Props; o
           data-testid={`choose-recipe-${batch.id}`}><ArrowLeftRight className="me-1.5 h-4 w-4" aria-hidden="true" />{t("chooseRecipe")}</button>
         <Link href={write} className={text} aria-label={t("writeRecipeFor", { title: name })} data-testid={`write-recipe-${batch.id}`}>
           <PenLine className="me-1.5 h-4 w-4" aria-hidden="true" />{t("writeRecipe")}</Link>
+        {target && <MoveMealButton batch={batch} title={name} target={target} onClick={move} />}
         <button type="button" className={`inline-flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-destructive ${focus}`}
           onClick={() => remove(batch, name)} aria-label={t("removeDishFor", { title: name })} title={t("removeDish")} data-testid={`remove-${batch.id}`}>
           <Trash2 className="h-5 w-5" aria-hidden="true" />
