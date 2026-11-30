@@ -162,7 +162,7 @@ export default function GroceryListScreen() {
     const next = { ...current, onHand: { ...current.onHand, items: current.onHand.items.map((item, i) => (i === index ? change(item) : item)) } };
     try { storePlan(next); setPlan(next); } catch { toast({ title: t("grocery.changeFailed"), variant: "destructive" }); }
   };
-  const categoryOf = (row: ShoppingRow) => {
+  const categoryOf = (row: Pick<ShoppingRow, "ingredient" | "extraId" | "category">) => {
     if (row.category && categories.includes(row.category)) return row.category;
     const category = categorizeIngredient(row.ingredient);
     return category === "Other" && row.extraId ? "Manually Added" : category;
@@ -399,7 +399,9 @@ export default function GroceryListScreen() {
   // Every remaining item, whatever the filter or search shows.
   const listTotal = activeRows.length ? subtotal(activeRows) : null;
   // Categories start collapsed; only a deliberate "open" shows their items.
-  const shownCategories = categories.filter(category => rows.some(row => categoryOf(row) === category));
+  // Checked items stay in their category, below the unchecked ones (All only, like the old Checked items section).
+  const checkedRows = tab !== "all" ? [] : search ? purchasedRows.filter(row => row.ingredient.toLowerCase().includes(search)) : purchasedRows;
+  const shownCategories = categories.filter(category => [...rows, ...checkedRows].some(row => categoryOf(row) === category));
   const anyCollapsed = shownCategories.some(category => expansion[category] !== "open");
   const renderRow = (row: ShoppingRow) => {
     const metadataKey = rowMetadataKey(row);
@@ -542,7 +544,8 @@ export default function GroceryListScreen() {
           )}
           {tab === "mine" ? <ul>{rows.map(renderRow)}</ul> : categories.map(category => {
             const items = rows.filter(row => categoryOf(row) === category);
-            if (!items.length) return null;
+            const done = checkedRows.filter(row => categoryOf(row) === category);
+            if (!items.length && !done.length) return null;
             const collapsed = !search && expansion[category] !== "open";
             const title = categoryTranslations[category];
             const slug = category.replace(/[^a-z]+/gi, "-").toLowerCase();
@@ -561,27 +564,23 @@ export default function GroceryListScreen() {
                   </button>
                   {showPrices && subtotal(items) && <span className="text-sm" data-testid={`category-subtotal-${slug}`}>{subtotal(items)}</span>}
                 </header>
-                {!collapsed && <ul>{items.map(renderRow)}</ul>}
+                {!collapsed && <ul>{items.map(renderRow)}{done.map(row => (
+                  <li className="grocery-item" key={`checked:${row.key}`} data-testid="grocery-item-checked">
+                    <label className="flex min-h-11 items-center gap-3">
+                      <input type="checkbox" checked onChange={() => uncheck(row)} /> <span className="text-muted-foreground line-through">{row.ingredient}</span>
+                    </label>
+                  </li>
+                ))}</ul>}
               </section>
             );
           })}
           {tab === "all" && !search && purchasedRows.length > 0 && (
-            <details className="grocery-category">
-              <summary className="min-h-11 cursor-pointer p-3">{copy("checked")} ({purchasedRows.length})</summary>
-              <ul>{purchasedRows.map(row => (
-                <li className="grocery-item" key={row.key}>
-                  <label className="flex min-h-11 items-center gap-3">
-                    <input type="checkbox" checked onChange={() => uncheck(row)} /> <span className="text-muted-foreground line-through">{row.ingredient}</span>
-                  </label>
-                </li>
-              ))}</ul>
-              <button className="grocery-share-button m-3" onClick={() => {
+              <button className="grocery-share-button justify-self-start" onClick={() => {
                 const before = [...checkedItems];
                 setCheckedItems(new Set());
                 toast({ title: t("grocery.uncheckAll"), action: <ToastAction altText={t("undo")}
                   onClick={() => setCheckedItems(previous => new Set([...previous, ...before]))}>{t("undo")}</ToastAction> });
               }}>{t("grocery.uncheckAll")}</button>
-            </details>
           )}
         </div>
       </div>

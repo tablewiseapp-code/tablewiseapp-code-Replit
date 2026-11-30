@@ -83,7 +83,8 @@ try {
   await ev(`document.querySelector('[aria-label="2 L milk"]').click()`);
   await until(hasText("Add groceries or household products"), "manual purchase hides item");
   await clickText("All");
-  assert.equal(await ev(`document.querySelector("main").innerText.includes("2 L milk")`), false, "bought item leaves the list (the Undo notice outside main may still name it)");
+  assert.equal(await ev(hasItem("2 L milk")), false, "bought item leaves the unchecked rows");
+  await until(`[...document.querySelectorAll('[data-testid="grocery-item-checked"]')].some(li => li.textContent.includes("2 L milk"))`, "bought item stays in its category, struck through");
   await ev(`document.querySelector('[aria-label="100 g Greek yogurt"]').click()`);
   const priceToggle = `document.querySelector('[data-testid="category-prices"]')`;
   const meat = `document.querySelector('[data-grocery-category="Meat & Poultry"]')`;

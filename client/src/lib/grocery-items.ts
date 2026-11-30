@@ -23,7 +23,7 @@ export function buildShoppingList(
   const manualRows = extras.map(extra => ({
     key: `extra:${extra.id}`, ingredient: extra.text, recipes: [], extraId: extra.id, image: extra.image, category: extra.category,
   }));
-  const purchasedRows: { key: string; ingredient: string }[] = recipePurchases.map(key => ({ key, ingredient: key }));
+  const purchasedRows: Pick<ShoppingRow, "key" | "ingredient" | "extraId" | "category">[] = recipePurchases.map(key => ({ key, ingredient: key }));
   for (const row of manualRows) {
     const partialPrefix = `${row.key}:`;
     const partialKey = [...checkedItems].find(key => key.startsWith(partialPrefix));
@@ -35,7 +35,7 @@ export function buildShoppingList(
     } else if (partialKey) {
       const purchasedText = partialKey.slice(partialPrefix.length);
       const ingredient = remainingGroceryText(row.ingredient, [purchasedText]);
-      purchasedRows.push({ key: partialKey, ingredient: purchasedText });
+      purchasedRows.push({ key: partialKey, ingredient: purchasedText, extraId: row.extraId, category: row.category });
       if (ingredient) activeRows.push({ ...row, ingredient });
     } else activeRows.push(row);
   }
