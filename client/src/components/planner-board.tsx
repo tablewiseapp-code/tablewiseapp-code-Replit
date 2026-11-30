@@ -79,7 +79,7 @@ export function useDateText(lang: string) {
   const list = new Intl.ListFormat(lang, { style: "short", type: "conjunction" });
   const at = (date: string) => new Date(`${date}T12:00:00Z`);
   const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
-  return { short: (date: string) => day.format(at(date)), long: (date: string) => long.format(at(date)),
+  return { short: (date: string) => day.format(at(date)), weekday: (date: string) => weekday.format(at(date)), long: (date: string) => long.format(at(date)),
     list: (dates: string[]) => list.format(dates.map(d => day.format(at(d)))), number: (n: number) => number.format(n),
     /** "Mon–Wed & Fri": the days a dish covers, null when that is only its cooking day. Weekdays alone while every date is
      * within a week of cooking; full dates otherwise, so next week's Monday is not read as this one. */
@@ -142,8 +142,9 @@ function DishCard({ batch, props, onOpen, stacked }: { batch: Batch; props: Prop
   // One line: total time · servings (opens Edit servings) · the other days it covers. The meal is the heading above.
   const meta = (
     <p className="relative z-10 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground" data-testid={`dish-meta-${batch.id}`}>
-      {minutes !== null && <span>{t("minutes", { count: minutes })}</span>}
-      <span className={minutes !== null ? part : ""}><button type="button" onClick={() => onOpen({ kind: "servings", batch })} aria-label={t("editServingsFor", { title: recipe.title })}
+      {batch.cookDate === props.today && <span className="font-medium text-primary" data-testid={`dish-cook-today-${batch.id}`}>{t(meal === "Dinner" ? "cookTonight" : "cookToday")}</span>}
+      {minutes !== null && <span className={batch.cookDate === props.today ? part : ""}>{t("minutes", { count: minutes })}</span>}
+      <span className={minutes !== null || batch.cookDate === props.today ? part : ""}><button type="button" onClick={() => onOpen({ kind: "servings", batch })} aria-label={t("editServingsFor", { title: recipe.title })}
         className={`-my-2 inline-flex min-h-11 items-center rounded px-1 font-medium text-primary underline decoration-dotted underline-offset-4 hover:bg-accent ${focus}`}
         data-testid={`edit-servings-${batch.id}`}>
         <span data-testid={`dish-make-${batch.id}`}>{recipeYield === null && total === 0 ? t("yieldNeeded") : t("servings", { count: dates.number(total) })}</span>
@@ -265,6 +266,8 @@ export function PlannerBoard(props: Props) {
           const scheduled = dishes.length > 0 || cookingDays.includes(weekdayOf(date));
           const rows = mealSlots.filter(m => (scheduled && meals.includes(m)) || dishes.some(b => mealOf(b) === m));
           const stacked = dishes.length >= 3;
+          // Dishes cooked earlier and eaten this day: "Tacos · Ready from Mon".
+          const ready = plan.batches.filter(b => b.cookDate < date && b.serves.some(s => s.date === date) && shown(b, recipes));
           const time = scheduled ? props.dayTime?.(date, dishes) ?? null : null;
           const add = (
             <DropdownMenu dir={dir} modal={false}>
@@ -298,6 +301,9 @@ export function PlannerBoard(props: Props) {
                 {dishes.length > 0 ? <button type="button" className={text} onClick={() => setModal({ kind: "move", date })}
                   aria-label={t("moveDayFor", { date: dates.long(date) })} data-testid={`move-day-${date}`}>{t("moveDay")}</button> : !scheduled && add}
               </div>
+              {ready.length > 0 && <ul className="text-sm text-muted-foreground" data-testid={`day-ready-${date}`}>
+                {ready.map(b => <li key={b.id} data-testid={`ready-${date}-${b.id}`}>{dishTitle(b, recipes)} · {t("readyFrom", { day: dates.weekday(b.cookDate) })}</li>)}
+              </ul>}
               {time && <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground" data-testid={`day-time-${date}`}>
                 <button type="button" className={`${text} -ms-2 text-start`} onClick={() => setModal({ kind: "time", date })} data-testid={`day-time-button-${date}`}
                   aria-label={timeText(lang, "dayTime", { date: dates.long(date), limit: time.label })}>{time.label}</button>
