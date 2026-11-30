@@ -109,7 +109,8 @@ try {
   ok(await ev(`!${q(`dish-view-${first}-mainTool`)}`), "the cooking tool stays on the recipe page (prep and cook show, 2026-11-21)");
   eq(await ev(`${q(`swap-${first}`)}.getAttribute("aria-label")`), `Swap ${await ev(`${q(`dish-link-${first}`)}.textContent`)}`);
   ok((await serverWeek(thisWeek))?.proposed === true, "the draft is saved once");
-  // Weekly deals: the sample offers apply to every week; always open.
+  // Weekly deals: the sample offers apply to every week; collapsed by default (2026-11-29).
+  ok(await ev(`!${q("week-deals")}.open`), "collapsed by default");
   eq(await ev(`${q("week-deals-title")}.textContent`), "Weekly deals · 2 offers");
   ok(await ev(`${q("week-deal-chicken-thighs")}.textContent.includes("Walmart") && ${q("week-deal-chicken-thighs")}.textContent.includes("/lb")`), "item, store, price and unit");
   eq(await ev(`${q("week-deal-recipes-chicken-thighs")}.getAttribute("href")`), "/meals?browse&deal=chicken-thighs");
