@@ -172,12 +172,12 @@ export default function GroceryListScreen() {
     if (!isLoadingRecipes && !recipesError) saveGroceryPrefs({ checked: checkedItems, expansion });
   }, [isLoadingRecipes, recipesError, checkedItems, expansion]);
 
-  const markPurchased = (row: ShoppingRow, quantity?: number) => {
+  const purchase = (row: ShoppingRow, checked: Set<string>, quantity?: number) => {
     const measure = groceryMeasure(row.ingredient);
     const matchingKeys = (keys: Set<string>) => [...keys].filter(key => row.extraId
       ? key === row.key || key.startsWith(`${row.key}:`)
       : !key.startsWith("extra:") && groceryMeasure(key).identity === measure.identity);
-    const before = matchingKeys(checkedItems);
+    const before = matchingKeys(checked);
     let purchasedKey = row.ingredient.toLowerCase();
     if (row.extraId && quantity === undefined) purchasedKey = row.key;
     else if (measure.quantity !== null) {
@@ -189,6 +189,23 @@ export default function GroceryListScreen() {
       const text = groceryQuantityText(measure, total);
       purchasedKey = row.extraId ? `${row.key}:${text}` : text.toLowerCase();
     }
+    return { before, purchasedKey, matchingKeys };
+  };
+
+  const selectAll = (items: ShoppingRow[]) => {
+    const previous = checkedItems;
+    let next = new Set(previous);
+    for (const row of items) {
+      const { before, purchasedKey } = purchase(row, next);
+      next = new Set([...next].filter(key => !before.includes(key)).concat(purchasedKey));
+    }
+    setCheckedItems(next);
+    toast({ title: `${copy("checked")} · ${items.length}`, action: <ToastAction altText={t("undo")}
+      onClick={() => setCheckedItems(current => current === next ? previous : current)}>{t("undo")}</ToastAction> });
+  };
+
+  const markPurchased = (row: ShoppingRow, quantity?: number) => {
+    const { before, purchasedKey, matchingKeys } = purchase(row, checkedItems, quantity);
     setCheckedItems(previous => new Set([...previous].filter(key => !before.includes(key)).concat(purchasedKey)));
     toast({ title: `${copy("checked")} · ${row.ingredient}`, action: <ToastAction altText={t("undo")} onClick={() => {
       setCheckedItems(previous => {
@@ -563,6 +580,8 @@ export default function GroceryListScreen() {
                     </svg>
                   </button>
                   {showPrices && subtotal(items) && <span className="text-sm" data-testid={`category-subtotal-${slug}`}>{subtotal(items)}</span>}
+                  {items.length > 0 && <button type="button" className="grocery-reset" data-testid={`category-select-all-${slug}`}
+                    onClick={() => selectAll(items)}>{copy("selectAll")}</button>}
                 </header>
                 {!collapsed && <ul>{items.map(renderRow)}{done.map(row => (
                   <li className="grocery-item" key={`checked:${row.key}`} data-testid="grocery-item-checked">
