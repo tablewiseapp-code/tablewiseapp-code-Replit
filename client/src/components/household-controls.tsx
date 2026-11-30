@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { Minus, Plus } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useHouseholdCopy } from "@/lib/household-copy";
-import { challengeWhen, weeknightTimeOptions, type BasicSettings, type HouseholdSetup } from "@/lib/basic-settings";
+import { challengeWhen, leftoverOptions, weeknightTimeOptions, type BasicSettings, type HouseholdSetup } from "@/lib/basic-settings";
 import { settingsText } from "@/lib/settings-copy";
 import { allergens, type DietPattern } from "@shared/food-rules";
 import { mealSlots } from "@/lib/meal-plan";
@@ -40,7 +40,9 @@ export function Counter({ label, value, canLess, canMore, onChange, testid }: { 
 export const overCount = (setup: HouseholdSetup) => setup.evenings !== null && setup.fixedDays.length > setup.evenings;
 
 /** The Week's cooking days: evenings per week, optional fixed evenings, the chef challenge day and the Mon–Fri time limits. */
-export function CookingDays({ setup, onChange }: { setup: HouseholdSetup; onChange: (patch: Partial<HouseholdSetup>) => void }) {
+export function CookingDays({ setup, onChange, extra }: { setup: HouseholdSetup; onChange: (patch: Partial<HouseholdSetup>) => void;
+  /** "Would you like to cook extra for another dinner?" (Basic Settings → Leftovers), when the caller saves it. */
+  extra?: { value: BasicSettings["planning"]["leftovers"]; onChange: (value: BasicSettings["planning"]["leftovers"]) => void } }) {
   const { t: app } = useI18n();
   const t = useHouseholdCopy();
   const dayName = (day: number) => app(`meals.${["sun", "mon", "tue", "wed", "thu", "fri", "sat"][day]}`);
@@ -66,6 +68,14 @@ export function CookingDays({ setup, onChange }: { setup: HouseholdSetup; onChan
           <button type="button" className="btn btn-secondary mt-2" onClick={() => onChange({ evenings: setup.fixedDays.length })} data-testid="raise-count">{t("raiseCount", { days: setup.fixedDays.length })}</button>
         </div>
       )}
+
+      {extra && <>
+        <p className={label} id="extra-label">{t("extraQ")}</p>
+        <div role="radiogroup" aria-labelledby="extra-label" className="flex flex-wrap gap-2">
+          {(["often", "sometimes", "none"] as const satisfies readonly (typeof leftoverOptions)[number][]).map(v =>
+            <Radio key={v} on={extra.value === v} onClick={() => extra.onChange(v)} testid={`extra-${v}`}>{t(`extra_${v}`)}</Radio>)}
+        </div>
+      </>}
 
       {setup.style === "chef" && <>
         <p className={label} id="challenge-label">{t("challengeQ")}</p>

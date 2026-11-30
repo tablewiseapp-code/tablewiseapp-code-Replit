@@ -6,7 +6,7 @@ import { addBatch, approvePlan, cookedOn, draftMeal, emptyPlan, moveToMeal, move
 import { checkEligibility, total } from "../client/src/lib/preference-engine";
 import { buildRecipeGroceryRows } from "../client/src/lib/grocery-meal-removal";
 import { toPlannerRecipes, type PlannerRecipe } from "../client/src/lib/planner-recipes";
-import { cookingEvenings, dishOptions, proposeCookingPlan } from "../client/src/lib/week-suggestions";
+import { addLeftoverDays, cookingEvenings, dishOptions, proposeCookingPlan } from "../client/src/lib/week-suggestions";
 import { weekDeals, type FoodDeal } from "../client/src/lib/food-deals";
 import { batchFactor, batchTotal, fromLegacy, mealOf, planStatus, serveAmount, weekdayOf } from "../shared/cooking-plan";
 import { weekPlanInput } from "../server/request-schemas";
@@ -232,4 +232,18 @@ console.log("week suggestions: ok");
   assert.notEqual(planKey(base, { maxMinutes: 15 }), planKey(base), "changed recipe filters change the key");
   assert.equal(planKey(base, null), planKey(base), "default filters do not");
   console.log("plan key: ok");
+}
+
+{ // Cook extra (2026-11-29): each draft dish also feeds the next open day, at most two days later, within the week.
+  const week = "2026-11-23", household = { adults: 2, kids: 1 };
+  let plan = addBatch(addBatch(addBatch(emptyPlan(), "a", "2026-11-23", household, "mon"), "b", "2026-11-24", household, "tue"), "c", "2026-11-29", household, "sun");
+  const next = addLeftoverDays(plan, week, household, new Set(["mon", "tue", "sun"]));
+  const dates = (id: string) => next.batches.find(b => b.id === id)!.serves.map(s => s.date);
+  assert.deepEqual(dates("mon"), ["2026-11-23", "2026-11-25"], "Tuesday is a cooking day: Wednesday");
+  assert.deepEqual(dates("tue"), ["2026-11-24", "2026-11-26"], "Wednesday taken by Monday's dish: Thursday");
+  assert.deepEqual(dates("sun"), ["2026-11-29"], "never past the week's Sunday");
+  assert.deepEqual(next.batches.find(b => b.id === "mon")!.serves[1], { date: "2026-11-25", adults: 2, kids: 1 }, "household portions");
+  plan = next;
+  assert.deepEqual(addLeftoverDays(plan, week, household, new Set()).batches, plan.batches, "other dishes untouched");
+  console.log("cook extra: ok");
 }

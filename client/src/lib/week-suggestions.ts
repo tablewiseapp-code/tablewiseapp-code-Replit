@@ -3,7 +3,7 @@
 // picks evenings and ranks the eligible recipes. Plan days: 0 = Sunday … 6 = Saturday, as in meal-plan.ts.
 import { householdCounts, type BasicSettings } from "./basic-settings";
 import { addBatch, cookedOn, draftMeal, mealSlots, type MealSlot, type PlanState } from "./meal-plan";
-import { currentMeal, dateInWeek } from "@shared/cooking-plan";
+import { currentMeal, dateInWeek, defaultServe, shiftDate, type HouseholdCounts } from "@shared/cooking-plan";
 import { checkEligibility, dayLimit, personalize, rankRecipe, total, weeknightLimit, type EngineRecipe, type Eligibility } from "./preference-engine";
 import { fitsTime } from "./recipe-time";
 
@@ -112,7 +112,31 @@ export function proposeCookingPlan<T extends EngineRecipe>(plan: PlanState, cata
     next = addBatch(next, pick.id, date, household, newId?.(), meal === "Dinner" ? undefined : meal);
     used.add(pick.id); suggested.push(pick.id);
   }
+  // "Yes — cook once, enjoy twice": each new draft dish also feeds the next open day (2026-11-29).
+  if (settings.planning.leftovers === "often") {
+    const added = new Set(next.batches.filter(b => !plan.batches.some(old => old.id === b.id)).map(b => b.id));
+    next = addLeftoverDays(next, weekStart, household, added);
+  }
   return { plan: { ...next, proposed: true }, suggested, days };
+}
+
+/** For each dish in `ids`, adds a serving date on the next open day within this week and at most `within` days after
+ * cooking: a day with no dish cooked and no dish eaten. The household's portions; the person can change it in Edit servings. */
+export function addLeftoverDays(plan: PlanState, weekStart: string, household: HouseholdCounts | null, ids: Set<string>, within = 2): PlanState {
+  const end = shiftDate(weekStart, 7);
+  const busy = new Set(plan.batches.flatMap(b => [b.cookDate, ...b.serves.map(s => s.date)]));
+  const batches = [...plan.batches].sort((a, b) => a.cookDate.localeCompare(b.cookDate)).map(b => {
+    if (!ids.has(b.id)) return b;
+    for (let i = 1; i <= within; i++) {
+      const date = shiftDate(b.cookDate, i);
+      if (date >= end) break;
+      if (busy.has(date)) continue;
+      busy.add(date);
+      return { ...b, serves: [...b.serves, defaultServe(date, household)] };
+    }
+    return b;
+  });
+  return { ...plan, batches: plan.batches.map(b => batches.find(x => x.id === b.id)!) };
 }
 
 /** Cook now / Suggest a recipe / Show another: eligible recipes for now, best first: this time of day's meal, then dinners,

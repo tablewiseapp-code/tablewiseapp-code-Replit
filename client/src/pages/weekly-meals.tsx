@@ -854,10 +854,11 @@ function WeekCalendar() {
     // The suggested-dinner draft bookkeeping (Your household) ends with approval.
     try { updateSettings(s => ({ ...s, setup: { ...s.setup, suggested: [], declined: [] } })); } catch { /* the approval is what matters */ }
   };
+  const [extra, setExtra] = useState(() => loadSettings().planning.leftovers);
   const saveSchedule = () => {
     if (!schedule || overCount(schedule)) return;
     const { evenings, fixedDays, challenge, timeBudget } = schedule;
-    try { updateSettings(s => ({ ...s, setup: { ...s.setup, evenings, fixedDays, challenge, timeBudget, scheduled: true } })); }
+    try { updateSettings(s => ({ ...s, planning: { ...s.planning, leftovers: extra }, setup: { ...s.setup, evenings, fixedDays, challenge, timeBudget, scheduled: true } })); }
     catch { toast({ title: t("saveFailed"), variant: "destructive" }); return; }
     setSchedule(null); setFirstSchedule(false);
     // An empty week asks for proteins on hand, then is drafted; a week with dishes asks "Your preferences have been changed" (prefsChanged).
@@ -961,7 +962,7 @@ function WeekCalendar() {
           <section className="card max-w-xl p-4 sm:p-5" aria-labelledby="schedule-title" data-testid="schedule-panel">
             <h2 id="schedule-title" className="text-base font-semibold">{household("scheduleTitle")}</h2>
             <p className="text-sm text-muted-foreground">{household("scheduleIntro")}</p>
-            <CookingDays setup={schedule} onChange={patch => setSchedule(s => s && { ...s, ...patch })} />
+            <CookingDays setup={schedule} onChange={patch => setSchedule(s => s && { ...s, ...patch })} extra={{ value: extra, onChange: setExtra }} />
             {/* Beside the cooking days: the weekly default for all dishes cooked on a day (day overrides are on the Week). */}
             <div className="mt-5" data-testid="schedule-time">
               <TimePicker title={timeText(lang, "dayBudget")} testid="week-time-picker"
