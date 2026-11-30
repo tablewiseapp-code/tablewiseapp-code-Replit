@@ -20,6 +20,7 @@ import { mealSlots, type MealSlot } from "@/lib/meal-plan";
 import { recipeNutrients } from "@shared/recipe-nutrition";
 import { type RecipeViewData } from "@/components/recipe-summary";
 import { RecipeCard } from "@/components/recipe-card";
+import { Radio } from "@/components/household-controls";
 import {
   cookingPrefKeys, emptyMember, recipeDetails, householdServings, leftoverOptions, mealRecipeTypes, mealTimeLimits, noveltyOptions, portionSizes, servingLimits,
   useBasicSettings, varietyOptions, type BasicSettings, type IngredientChoice, type MealRule, type Member,
@@ -304,7 +305,7 @@ function AccountCard() {
 
 /** Settings → Recipe View preview: a sample with every value filled in, so each choice shows. */
 const sampleRecipe: RecipeViewData = {
-  id: "sample", servings: "4", prepTime: 10, cookTime: 25, tags: ["glutenfree", "dairyfree"], equipment: ["toolOven"],
+  id: "sample", servings: "4", ingredients: ["chicken thighs", "lemon", "rice"], prepTime: 10, cookTime: 25, tags: ["glutenfree", "dairyfree"], equipment: ["toolOven"],
   perServing: { calories: 520, protein: 32, carbs: 45, fat: 14, sugars: 3, fiber: 4, sodium: 610 },
 };
 
@@ -376,7 +377,28 @@ export default function BasicSettingsPage() {
         <p className="mt-3 text-sm text-muted-foreground">{t("rulesExplain")}</p>
         <AccountCard />
 
-        <Accordion type="multiple" defaultValue={["household"]} className="mt-5">
+        <Accordion type="multiple" defaultValue={["recipe-view"]} className="mt-5">
+          {/* Recipe View comes first and open: the sample card shows what a TableWise recipe looks like; the controls wait under Customize. */}
+          {section("recipe-view", t("recipeView"), [s.recipeView.showNutrition
+              ? recipeNutrients.filter(n => s.recipeView.nutrients.includes(n)).map(n => t(`nutrient_${n}`)).join(", ") || t("showNutrition") : t("nutritionOff"),
+            recipeDetails.filter(d => s.recipeView.details.includes(d)).map(d => t(`detail_${d}`)).join(", ") || t("noExtraDetails")].join(" · "), <>
+            <div className="mt-2 max-w-sm" data-testid="recipe-view-preview">
+              <RecipeCard recipe={{ ...sampleRecipe, title: t("sampleTitle") }} view={s.recipeView}
+                ids={{ meta: "recipe-view-preview-meta", view: "recipe-view-preview-rows", img: "recipe-view-preview-img" }} />
+            </div>
+            <details className="my-4 rounded-xl border border-border px-3" data-testid="recipe-view-customize">
+              <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{t("customizeCards")}</summary>
+              <div className="pb-3">
+                <p className="text-sm text-muted-foreground">{t("recipeViewHint")}</p>
+                <Toggle label={t("showNutrition")} on={s.recipeView.showNutrition} onChange={showNutrition => edit("recipeView", { showNutrition })} testid="recipe-view-nutrition" />
+                {s.recipeView.showNutrition && <Chips label={t("nutrientsLabel")} options={recipeNutrients} selected={s.recipeView.nutrients} labelOf={n => t(`nutrient_${n}`)}
+                  onToggle={n => edit("recipeView", { nutrients: toggle(s.recipeView.nutrients, n) })} testid="recipe-view-nutrient" />}
+                <Chips label={t("recipeDetailsLabel")} options={recipeDetails} selected={s.recipeView.details} labelOf={d => t(`detail_${d}`)}
+                  onToggle={d => edit("recipeView", { details: toggle(s.recipeView.details, d) })} testid="recipe-view-detail" />
+              </div>
+            </details>
+          </>)}
+
           {section("household", t("household"), members.length ? t("householdSummary", { adults, children: members.length - adults }) : t("householdSummaryNone"), <>
             {members.length === 0 && <Note testid="members-empty">{t("noMembers")}</Note>}
             <ul className="mt-3 space-y-2">
@@ -448,31 +470,13 @@ export default function BasicSettingsPage() {
             <Note>{t("difficultyDeferred")}</Note>
           </>)}
 
-          {section("planning", t("planning"), `${s.planning.meals.map(m => app(`meals.${m.toLowerCase()}`)).join(" · ")} · ${t("days", { n: s.planning.cookingDays })}`, <>
-            <p className="mt-2 text-sm text-muted-foreground">{t("planningHint")}</p>
-            <Chips label={t("mealsToPlan")} options={mealSlots} selected={s.planning.meals} labelOf={m => app(`meals.${m.toLowerCase()}`)} onToggle={m => edit("planning", { meals: toggle(s.planning.meals, m) })} testid="plan-meal" />
-            <Note>{t("snacksDeferred")}</Note>
-            <h3 className="mt-6 text-base font-semibold">{t("mealRulesTitle")}<Badge hard /></h3>
-            <p className="mt-1 text-sm text-muted-foreground">{t("mealRulesHint")}</p>
-            <div className="mt-3 space-y-2" data-testid="meal-rules">
-              {mealSlots.map(meal => <MealRuleCard key={meal} meal={meal} rule={s.planning.mealRules[meal]}
-                onChange={patch => save(c => ({ ...c, planning: { ...c.planning, mealRules: { ...c.planning.mealRules, [meal]: { ...c.planning.mealRules[meal], ...patch } } } }))} />)}
+          {/* The Week's evenings per week (setup.evenings, null = TableWise chooses); the Week's "Your cooking days" edits the same value. */}
+          {section("planning", t("planning"), s.setup.evenings === null ? t("letTableWiseChoose") : t("days", { n: s.setup.evenings }), <>
+            <p className="mb-1.5 mt-2 text-base font-medium text-foreground" id="plan-days-label">{t("planDaysQ")}</p>
+            <div role="radiogroup" aria-labelledby="plan-days-label" className="flex flex-wrap gap-2 pb-3" data-testid="plan-days">
+              <Radio on={s.setup.evenings === null} onClick={() => edit("setup", { evenings: null })} testid="plan-days-auto">{t("letTableWiseChoose")}</Radio>
+              {[1, 2, 3, 4, 5, 6, 7].map(n => <Radio key={n} on={s.setup.evenings === n} className="min-w-11 justify-center" onClick={() => edit("setup", { evenings: n })} testid={`plan-days-${n}`}>{n}</Radio>)}
             </div>
-            <p className="mt-2 text-sm text-muted-foreground">{t("mealTypeHint")} {t("mealTimeHint")}</p>
-            <Stepper label={t("cookingDays")} value={s.planning.cookingDays} min={1} max={7} display={t("days", { n: s.planning.cookingDays })}
-              onChange={cookingDays => edit("planning", { cookingDays })} testid="cooking-days" fewer="−" more="+" />
-            <details className="mt-6 rounded-xl border border-border px-3" data-testid="planning-more">
-              <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-                <h3 className="inline">{[t("leftovers"), t("variety"), t("novelty")].join(" · ")}</h3>
-              </summary>
-              <div className="pb-3">
-              <Choice label={t("leftovers")} options={leftoverOptions} value={s.planning.leftovers} labelOf={o => t(`leftovers_${o}`)} onChange={leftovers => edit("planning", { leftovers })} testid="leftovers" />
-              <p className="mt-1 text-sm text-muted-foreground">{t("leftoversHint")} {t("servingsFromHousehold")}</p>
-              <Toggle label={t("repeatFavorites")} on={s.planning.repeatFavorites} onChange={repeatFavorites => edit("planning", { repeatFavorites })} testid="repeat-favorites" />
-              <Choice label={t("variety")} options={varietyOptions} value={s.planning.variety} labelOf={o => t(`variety_${o}`)} onChange={variety => edit("planning", { variety })} testid="variety" />
-              <Choice label={t("novelty")} options={noveltyOptions} value={s.planning.novelty} labelOf={o => t(`novelty_${o}`)} onChange={novelty => edit("planning", { novelty })} testid="novelty" />
-              </div>
-            </details>
           </>)}
 
           {section("shopping", t("shopping"), picked([...(s.shopping.budgetFriendly ? [t("budgetFriendly")] : []), ...(s.shopping.reuseIngredients ? [t("reuseIngredients")] : []), ...s.shopping.pantry], app("settings.selectedCount", { count: 0 })), <>
@@ -482,23 +486,6 @@ export default function BasicSettingsPage() {
             <Note>{t("shoppingDeferred")}</Note>
           </>)}
 
-          {section("recipe-view", t("recipeView"), [s.recipeView.showNutrition
-              ? recipeNutrients.filter(n => s.recipeView.nutrients.includes(n)).map(n => t(`nutrient_${n}`)).join(", ") || t("showNutrition") : t("nutritionOff"),
-            recipeDetails.filter(d => s.recipeView.details.includes(d)).map(d => t(`detail_${d}`)).join(", ") || t("noExtraDetails")].join(" · "), <>
-            <p className="mt-2 text-sm text-muted-foreground">{t("recipeViewHint")}</p>
-            <Toggle label={t("showNutrition")} on={s.recipeView.showNutrition} onChange={showNutrition => edit("recipeView", { showNutrition })} testid="recipe-view-nutrition" />
-            {s.recipeView.showNutrition && <Chips label={t("nutrientsLabel")} options={recipeNutrients} selected={s.recipeView.nutrients} labelOf={n => t(`nutrient_${n}`)}
-              onToggle={n => edit("recipeView", { nutrients: toggle(s.recipeView.nutrients, n) })} testid="recipe-view-nutrient" />}
-            <Chips label={t("recipeDetailsLabel")} options={recipeDetails} selected={s.recipeView.details} labelOf={d => t(`detail_${d}`)}
-              onToggle={d => edit("recipeView", { details: toggle(s.recipeView.details, d) })} testid="recipe-view-detail" />
-            <div className="mt-5 pb-3" data-testid="recipe-view-preview">
-              <p className="text-sm font-medium text-muted-foreground">{t("preview")}</p>
-              <div className="mt-2 max-w-sm">
-                <RecipeCard recipe={{ ...sampleRecipe, title: t("sampleTitle") }} view={s.recipeView}
-                  ids={{ meta: "recipe-view-preview-meta", view: "recipe-view-preview-rows" }} />
-              </div>
-            </div>
-          </>)}
         </Accordion>
       </PageContainer>
     </div>

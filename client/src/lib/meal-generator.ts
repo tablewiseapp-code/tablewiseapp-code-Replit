@@ -4,12 +4,13 @@ import type { DietPattern } from "@shared/food-rules";
 import type { BasicSettings, CookingStyle } from "./basic-settings";
 import type { DeviceId } from "./device-requirements";
 import type { MealSlot } from "./meal-plan";
-import { checkEligibility, rankRecipe, total, type EngineRecipe } from "./preference-engine";
+import { checkEligibility, rankRecipe, type EngineRecipe } from "./preference-engine";
+import { fitsTime, type TimeLimit } from "./recipe-time";
 import { effort } from "./week-suggestions";
 
-export const generatorTimes = [null, 15, 30] as const;
 export type GeneratorInput = {
-  meal: MealSlot; day: number; query: string; maxMinutes: typeof generatorTimes[number]; style: CookingStyle;
+  /** `time`: the time picker (Ready in · Any time on a fresh open). */
+  meal: MealSlot; day: number; query: string; time: TimeLimit; style: CookingStyle;
   /** This meal only: servings, diets and devices start from the household and never change Basic Settings. */
   servings: number | null; diets: DietPattern[]; devices?: DeviceId[] | null;
 };
@@ -36,12 +37,12 @@ export const generatorSettings = (settings: BasicSettings, input: GeneratorInput
 
 const styleTarget: Record<CookingStyle, number> = { quick: 0, everyday: 0.4, chef: 1 };
 
-/** Matching recipes, best first. A recipe with unknown time never passes a time limit; with search words, at least one must match. */
+/** Matching recipes, best first. A recipe with an unknown measure never passes a finite limit (fitsTime); with search words, at least one must match. */
 export function generateMeals<T extends EngineRecipe>(catalog: readonly T[], settings: BasicSettings, input: GeneratorInput):
   { recipes: T[]; noMatch: NoMatch | null } {
   const s = generatorSettings(settings, input);
   const allowed = catalog.filter(r => r.mealType === input.meal && checkEligibility(r, s, undefined, input.meal, input.day).eligible);
-  const timed = allowed.filter(r => input.maxMinutes === null || (total(r) !== null && total(r)! <= input.maxMinutes));
+  const timed = allowed.filter(r => fitsTime(r, input.time));
   const terms = searchTerms(input.query);
   const hits = new Map(timed.map(r => [r.id, terms.length ? termHits(r, terms) : 0]));
   const found = timed.filter(r => !terms.length || hits.get(r.id)! > 0);

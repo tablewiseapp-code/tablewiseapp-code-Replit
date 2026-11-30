@@ -6,6 +6,7 @@ import { selectableDevices, satisfiesDevices, unmetGroups, type DeviceId, type D
 import { availableDevices, type BasicSettings, type Member } from "./basic-settings";
 import { mealSlots, type MealSlot } from "./meal-plan";
 import type { RecipeToolKey } from "./recipe-tools";
+import { defaultTimeLimit, type TimeLimit } from "./recipe-time";
 
 export type EngineRecipe = {
   id: string; title: string; ingredients: string[]; tags: string[]; mealType: string;
@@ -70,9 +71,22 @@ const dietTags: Partial<Record<DietPattern, string[]>> = { vegetarian: ["vegetar
 const allergenTags: Partial<Record<Allergen, string[]>> = { gluten: ["glutenfree"], milk: ["dairyfree", "vegan"] };
 const hasTag = (recipe: EngineRecipe, wanted: string[] | undefined) => !wanted || recipe.tags.some(tag => wanted.includes(tagKey(tag)));
 
-/** Your household's weekday limit for one meal, Mon–Fri; the chosen chef challenge evening's dinner is not limited. */
+/** A Mon–Fri meal limit is saved (the rule before the day budget, 2026-11-24). */
+export const hasWeeknightLimits = (settings: BasicSettings) => mealSlots.some(m => settings.setup.weeknightMax[m] !== null);
+/** The Week's time limit for all dishes cooked on a weekday (0 = Sunday): that day's override, else the weekly default.
+ * Never chosen: Hands-on time · 15 min, unless Mon–Fri meal limits are saved; those stay the rule (null here) until the
+ * person chooses a day budget. The two rules never apply together. */
+export function dayLimit(settings: BasicSettings, day: number): TimeLimit | null {
+  const b = settings.setup.timeBudget;
+  if (!b) return hasWeeknightLimits(settings) ? null : defaultTimeLimit;
+  return b.days[day] ?? b.week;
+}
+
+/** Your household's weekday limit for one meal, Mon–Fri; the chosen chef challenge evening's dinner is not limited.
+ * None once a day budget is chosen (dayLimit replaces it). */
 export function weeknightLimit(settings: BasicSettings, day: number, meal: MealSlot = "Dinner"): number | null {
   const s = settings.setup;
+  if (s.timeBudget) return null;
   const max = s.weeknightMax[meal];
   if (max === null || day === 0 || day === 6) return null;
   return meal === "Dinner" && s.style === "chef" && s.challenge.when === "day" && s.challenge.day === day ? null : max;

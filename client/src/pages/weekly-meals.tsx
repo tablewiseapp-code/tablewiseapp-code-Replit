@@ -8,7 +8,10 @@ import { onHandText } from "@/lib/on-hand-copy";
 import { preferOnHand, typesOf } from "@/lib/on-hand";
 import { useHouseholdCopy } from "@/lib/household-copy";
 import { loadWeekFilters, planFilters } from "@/lib/week-filters";
-import { PlannerBoard } from "@/components/planner-board";
+import { PlannerBoard, useDateText } from "@/components/planner-board";
+import { TimePicker } from "@/components/time-picker";
+import { defaultTimeLimit, fitsTime, sameLimit, sessionMinutes, type TimeLimit } from "@/lib/recipe-time";
+import { limitText, timeText, timesText } from "@/lib/time-copy";
 import { Check, ChevronLeft, ChevronRight, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Link, useLocation, useSearch } from "wouter";
@@ -37,7 +40,7 @@ import { mealOf, weekdayOf } from "@shared/cooking-plan";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { ActivePreferences } from "@/components/active-preferences";
 import { limitingReasons, matchCounts } from "@/lib/active-preferences";
-import { checkEligibility, personalize, suggestReplacement } from "@/lib/preference-engine";
+import { checkEligibility, dayLimit, hasWeeknightLimits, personalize, suggestReplacement } from "@/lib/preference-engine";
 import { restrictionText, settingsText } from "@/lib/settings-copy";
 import { RecipeSearchGeneration } from "@/components/recipe-search-generation";
 import { searchGenerationRequest } from "@/lib/recipe-drafts";
@@ -53,7 +56,7 @@ import { MealRecipeFacts, RecipeTimeProvider, RecipeDisplayToolbar, useRecipeTim
 import { recipeStageMinutes } from "@/lib/recipe-time";
 import { useMvpCopy } from "@/lib/mvp-copy";
 import { usePlannerCopy } from "@/lib/planner-copy";
-import { approvePlan, fetchWeek, mealSlots, pushWeekPlan, saveWeek, statusOf, type Batch, type MealSlot, type PlanState } from "@/lib/meal-plan";
+import { approvePlan, cookedOn, draftMeal, fetchWeek, mealSlots, pushWeekPlan, saveWeek, statusOf, type Batch, type MealSlot, type PlanState } from "@/lib/meal-plan";
 import { useToast } from "@/hooks/use-toast";
 import { askToSignIn, useAccountCopy, useGuest } from "@/lib/account-copy";
 import { ToastAction } from "@/components/ui/toast";
@@ -853,8 +856,8 @@ function WeekCalendar() {
   };
   const saveSchedule = () => {
     if (!schedule || overCount(schedule)) return;
-    const { evenings, fixedDays, challenge } = schedule;
-    try { updateSettings(s => ({ ...s, setup: { ...s.setup, evenings, fixedDays, challenge, scheduled: true } })); }
+    const { evenings, fixedDays, challenge, timeBudget } = schedule;
+    try { updateSettings(s => ({ ...s, setup: { ...s.setup, evenings, fixedDays, challenge, timeBudget, scheduled: true } })); }
     catch { toast({ title: t("saveFailed"), variant: "destructive" }); return; }
     setSchedule(null); setFirstSchedule(false);
     // An empty week asks for proteins on hand, then is drafted; a week with dishes asks "Your preferences have been changed" (prefsChanged).
@@ -871,6 +874,43 @@ function WeekCalendar() {
     setOnHandStep(null);
   };
   const planned = ready ? ready.plan.batches.flatMap(b => byId.get(b.recipeId) ?? []) : [];
+  // Time per cooking day (2026-11-24): one limit for all dishes cooked that day (dayLimit), checked on the draft, Add,
+  // Swap, Try another and Move day; a day over its limit, or a cooking day no dish fits, says so with Change time.
+  const dates = useDateText(lang);
+  const legacyLimits = !settings.setup.timeBudget && hasWeeknightLimits(settings);
+  const weeklyLimit: TimeLimit | null = settings.setup.timeBudget?.week ?? (legacyLimits ? null : defaultTimeLimit);
+  const recipesOn = (plan: PlanState, date: string, skip?: string) => cookedOn(plan, date).filter(b => b.id !== skip).flatMap(b => byId.get(b.recipeId) ?? []);
+  const dayTime = (date: string, dishes: Batch[]) => {
+    const day = weekdayOf(date), limit = dayLimit(settings, day);
+    const rs = dishes.flatMap(b => byId.get(b.recipeId) ?? []);
+    const planned = rs.length ? timesText(lang, { handsOn: sessionMinutes(rs, "handsOn"), ready: sessionMinutes(rs, "ready") }, limit?.mode) : "";
+    let problem: string | null = null;
+    if (limit && limit.max !== null) {
+      if (rs.length && !fitsTime(rs, limit)) problem = timeText(lang, "over", { limit: limitText(lang, limit) });
+      else if (!rs.length && cookingEvenings(settings).includes(day)
+        && !dishOptions(recipes ?? [], settings, day, { fits, fallback, meal: draftMeal(settings.planning.meals) }).length) problem = timeText(lang, "unfilled");
+    }
+    return { limit, label: limit ? limitText(lang, limit) : timeText(lang, "legacyKeep"), overridden: !!settings.setup.timeBudget?.days[day],
+      weekly: weeklyLimit && limitText(lang, weeklyLimit), planned, problem };
+  };
+  /** A weekday's own limit; null or the weekly default removes it. Choosing one ends the Mon–Fri meal limits. */
+  const setDayTime = (date: string, limit: TimeLimit | null) => {
+    const day = weekdayOf(date);
+    try {
+      updateSettings(s => {
+        const b = s.setup.timeBudget ?? { week: defaultTimeLimit, days: {} };
+        const days = { ...b.days };
+        if (!limit || sameLimit(limit, b.week)) delete days[day]; else days[day] = limit;
+        return { ...s, setup: { ...s.setup, timeBudget: { week: b.week, days } } };
+      });
+    } catch { toast({ title: t("saveFailed"), variant: "destructive" }); }
+  };
+  const moveProblem = (from: string, to: string) => {
+    const current = latest.current?.plan;
+    const limit = dayLimit(settings, weekdayOf(to));
+    return !current || fitsTime([...recipesOn(current, from), ...recipesOn(current, to)], limit) ? null
+      : timeText(lang, "moveOver", { date: dates.long(to), limit: limitText(lang, limit!) });
+  };
   const deals = weekDeals(foodDeals, week, planned, settings.shopping.stores.map(storeName));
 
   return (
@@ -922,6 +962,14 @@ function WeekCalendar() {
             <h2 id="schedule-title" className="text-base font-semibold">{household("scheduleTitle")}</h2>
             <p className="text-sm text-muted-foreground">{household("scheduleIntro")}</p>
             <CookingDays setup={schedule} onChange={patch => setSchedule(s => s && { ...s, ...patch })} />
+            {/* Beside the cooking days: the weekly default for all dishes cooked on a day (day overrides are on the Week). */}
+            <div className="mt-5" data-testid="schedule-time">
+              <TimePicker title={timeText(lang, "dayBudget")} testid="week-time-picker"
+                value={schedule.timeBudget?.week ?? (hasWeeknightLimits({ ...settings, setup: schedule }) ? null : defaultTimeLimit)}
+                onChange={week => setSchedule(s => s && { ...s, timeBudget: { week, days: s.timeBudget?.days ?? {} } })} />
+              <p className="mt-1 text-sm text-muted-foreground" data-testid="week-time-hint">
+                {timeText(lang, !schedule.timeBudget && hasWeeknightLimits({ ...settings, setup: schedule }) ? "legacyNote" : "dayBudgetHint")}</p>
+            </div>
             <div className="mt-5 flex flex-wrap gap-2">
               <button type="button" onClick={saveSchedule} disabled={overCount(schedule)} className="btn btn-primary" data-testid="button-save-schedule">
                 {firstSchedule ? household("planWeek") : household("save")}</button>
@@ -950,7 +998,9 @@ function WeekCalendar() {
                 // Learning signal: an AI recipe was put on the plan (not that it was cooked).
                 if (byId.get(id) && isGeneratedRecipe(byId.get(id)!)) reportGenerationEvent("generated_recipe_added_to_plan");
               }}
-              options={(day, meal) => dishOptions(recipes ?? [], settings, day, { seed: week, fits, fallback, chosen: planned, meal })}
+              options={(date, meal, replacing) => dishOptions(recipes ?? [], settings, weekdayOf(date), { seed: week, fits, fallback, chosen: planned, meal,
+                others: recipesOn(ready.plan, date, replacing) })}
+              dayTime={dayTime} setDayTime={setDayTime} moveProblem={moveProblem}
               warning={batch => {
                 // The one rule, for this dish's meal and cooking day: a dish planned before the preferences changed is flagged, never removed.
                 const recipe = byId.get(batch.recipeId);

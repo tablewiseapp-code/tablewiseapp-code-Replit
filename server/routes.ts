@@ -9,7 +9,7 @@ import type { IStorage } from "./storage";
 import { isMissingPreparationColumn } from "./storage";
 import OpenAI, { toFile } from "openai";
 import { installPilotSecurity, pilotConfig, type PilotConfig } from "./security";
-import { recipeInput, recipePatch, recipeId, parseInput, audioInput, readingLanguage } from "./request-schemas";
+import { newRecipeInput, recipeInput, recipePatch, recipeId, parseInput, audioInput, readingLanguage } from "./request-schemas";
 import { analyticsBatchSchema, validEventTimes } from "../shared/pilot-analytics";
 import { pilotEventStore, AnalyticsCapacityError, type PilotEventStore } from "./pilot-analytics";
 import type { NutritionEnricher } from "./recipe-nutrition";
@@ -296,7 +296,7 @@ export async function registerRoutes(
 
   app.post("/api/recipes", async (req, res) => {
     try {
-      const parsed = recipeInput.parse(req.body);
+      const parsed = newRecipeInput.parse(req.body);
       // Signed-out visitors (public AI mode) may only save recipes accepted from AI generation.
       if (res.locals.publicAIWrite && !parsed.tags?.includes("ai-generated")) {
         return res.status(403).json({ error: "Operator access required." });
@@ -318,10 +318,11 @@ export async function registerRoutes(
   // Interactive imports (typed, pasted or dictated) are explicitly distinct from existing batch/API creation.
   // Step-time analysis is optional so import works with AI off; when sent, a fabricated or stale one is refused.
   app.post("/api/import-recipe", async (req, res) => {
-    const parsed = recipeInput.safeParse(req.body);
+    const parsed = newRecipeInput.safeParse(req.body);
     const stale = () => res.status(409).json({ error: "Current completed timing analysis is required. Analyze again before saving." });
     if (!parsed.success) {
       return parsed.error.issues.some(issue => issue.path[0] === "stepAnalysis") ? stale()
+        : parsed.error.issues.some(issue => issue.path[0] === "prepTime") ? res.status(400).json({ error: "Add the prep time in minutes." })
         : res.status(400).json({ error: "Check the recipe name, ingredients and steps." });
     }
     if (parsed.data.stepAnalysis && !analyzeRecipe.isValidated(parsed.data, parsed.data.stepAnalysis)) return stale();
@@ -580,7 +581,7 @@ Rules:
       if (!edit.success) return res.status(400).json({ error: "Please check the recipe: every field needs a value, with at least one ingredient and one step." });
       const { description, ...fields } = edit.data;
       const merged = { ...row.draft.recipe, ...fields };
-      const recipe = recipeInput.safeParse({ ...merged, tags: reverifyDietaryTags(merged) });
+      const recipe = newRecipeInput.safeParse({ ...merged, tags: reverifyDietaryTags(merged) });
       if (!recipe.success) return res.status(400).json({ error: "Please check the recipe: every field needs a value, with at least one ingredient and one step." });
       const violations = filterViolations(recipe.data, row.request.filters, row.request.timeMode);
       const updated = await drafts.replaceDraft(id, owner!, {

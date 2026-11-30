@@ -4,7 +4,7 @@ import { useI18n } from "@/lib/i18n";
 import { recipePhoto } from "@/lib/recipe-photo";
 import { useRecipeTranslations } from "@/lib/recipe-translation";
 import type { RecipeView } from "@/lib/basic-settings";
-import type { RecipeTimeMode } from "@/lib/recipe-time";
+import type { RecipeTimeMode, TimeMode } from "@/lib/recipe-time";
 import { RecipeMeta, RecipeViewRows, type RecipeViewData } from "./recipe-summary";
 
 export type RecipeCardData = RecipeViewData & { title: string; image?: string | null; ingredients?: readonly string[] | null };
@@ -16,12 +16,14 @@ export type RecipeCardData = RecipeViewData & { title: string; image?: string | 
  * dishes) is a row at every width with a small photo; `meta` replaces the time and servings line.
  * Change the look here, not at the call sites.
  */
-export function RecipeCard({ recipe, href, onOpen, corner, children, mode, servings, view, photo = true, row: wide = false, compact = false, meta, testId, titleTestId, ids = {} }: {
+export function RecipeCard({ recipe, href, onOpen, corner, children, mode, times, servings, view, photo = true, row: wide = false, compact = false, meta, testId, titleTestId, ids = {} }: {
   recipe: RecipeCardData;
   /** Where the title goes; or `onOpen` for a card that opens a dialog instead of a page. */
   href?: string; onOpen?: () => void;
   corner?: ReactNode; children?: ReactNode;
-  mode?: RecipeTimeMode; servings?: string | null; view?: RecipeView; photo?: boolean; row?: boolean; compact?: boolean; meta?: ReactNode;
+  mode?: RecipeTimeMode; servings?: string | null; view?: RecipeView;
+  /** The time picker's measure: both headline times, that one first (Cook now, Home's meal generator). */
+  times?: TimeMode; photo?: boolean; row?: boolean; compact?: boolean; meta?: ReactNode;
   testId?: string; titleTestId?: string;
   /** Test ids of the parts, for the existing browser tests. */
   ids?: { meta?: string; view?: string; img?: string; example?: string };
@@ -47,7 +49,7 @@ export function RecipeCard({ recipe, href, onOpen, corner, children, mode, servi
           {href ? <Link href={href} className={stretch}>{title}</Link>
             : onOpen ? <button type="button" onClick={onOpen} className={`text-start ${stretch}`}>{title}</button> : title}
         </h3>
-        {meta ?? <RecipeMeta recipe={servings ? { ...recipe, servings } : recipe} mode={mode} testId={ids.meta} />}
+        {meta ?? <RecipeMeta recipe={servings ? { ...recipe, servings } : recipe} mode={mode} times={times} testId={ids.meta} />}
         <RecipeViewRows recipe={recipe} view={view} testId={ids.view} />
         {children && <div className="relative z-10 mt-auto flex flex-col gap-3 pt-3">{children}</div>}
       </div>

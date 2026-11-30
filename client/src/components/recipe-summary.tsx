@@ -1,6 +1,7 @@
 import { Clock3, Users } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { recipeStageMinutes, type RecipeTimeData, type RecipeTimeMode } from "@/lib/recipe-time";
+import { minutesFor, recipeStageMinutes, type RecipeTimeData, type RecipeTimeMode, type TimeMode } from "@/lib/recipe-time";
+import { timesText } from "@/lib/time-copy";
 import { nutrientUnit, nutritionAmounts, nutritionBasis, recipeNutrients, servingNutrition, servingRange, usableNutrition, type NutritionFields, type RecipeNutrient } from "@shared/recipe-nutrition";
 import { recipeDetails, type RecipeView } from "@/lib/basic-settings";
 import { settingsText } from "@/lib/settings-copy";
@@ -41,13 +42,21 @@ export function useServingsText() {
 }
 
 /** Time and servings on one line; missing values are omitted, never "not specified". */
-export function RecipeMeta({ recipe, mode = "total", className = "", testId }: {
+export function RecipeMeta({ recipe, mode = "total", times, className = "", testId }: {
   recipe: RecipeTimeData & { id: string; servings?: string | null };
-  mode?: RecipeTimeMode; className?: string; testId?: string;
+  /** `times`: the time picker's two headline times, that measure first ("5 min hands-on · Ready in 1 hr 5 min"), in place of `mode`. */
+  mode?: RecipeTimeMode; times?: TimeMode; className?: string; testId?: string;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const servingsText = useServingsText()(recipe.servings);
   const minutes = recipeStageMinutes(recipe, mode);
+  if (times) {
+    const both = timesText(lang, { handsOn: minutesFor(recipe, "handsOn"), ready: minutesFor(recipe, "ready") }, times);
+    return <p className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground ${className}`} data-testid={testId}>
+      {both && <span className="inline-flex items-center gap-1.5" data-testid={testId ? `${testId}-time` : "recipe-times"}><Clock3 className="h-4 w-4 shrink-0" aria-hidden="true" />{both}</span>}
+      {servingsText && <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" aria-hidden="true" />{servingsText}</span>}
+    </p>;
+  }
   if (minutes === null && !servingsText) return null;
   return <p className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground ${className}`} data-testid={testId}>
     {minutes !== null && <span className="inline-flex items-center gap-1.5" data-testid={testId ? `${testId}-time` : undefined}>

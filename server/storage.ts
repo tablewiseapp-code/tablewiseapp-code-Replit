@@ -1,6 +1,6 @@
 import { type User, type InsertUser, type Recipe, type InsertRecipe, type RecipeTranslation, users, recipes, recipeTranslations } from "@shared/schema";
 import { eq, desc, getTableColumns, sql } from "drizzle-orm";
-import { recipeInput, recipePatch } from "./request-schemas";
+import { newRecipeInput, recipePatch } from "./request-schemas";
 import { recipeCreditInput } from "../shared/recipe-credit";
 import type { z } from "zod";
 import { analysisMatches, type StepAnalysis } from "../shared/step-timing";
@@ -85,7 +85,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createRecipe(recipe: InsertRecipe): Promise<Recipe> {
-    const values = recipeInput.parse(recipe);
+    const values = newRecipeInput.parse(recipe);
     const db = await this.database();
     // Drizzle's table INSERT emits DEFAULT for every omitted table column,
     // including additive columns that may not exist yet. Explicitly enumerate

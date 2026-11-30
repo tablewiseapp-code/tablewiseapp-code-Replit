@@ -18,6 +18,9 @@ import { RecipeMeta } from "@/components/recipe-summary";
 import { useRecipeDisplay } from "@/components/recipe-display";
 import { recipeStageMinutes } from "@/lib/recipe-time";
 import { RecipeCard } from "@/components/recipe-card";
+import { TimePicker } from "@/components/time-picker";
+import { timeText } from "@/lib/time-copy";
+import type { TimeLimit } from "@/lib/recipe-time";
 
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 const pill = `inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-medium ${focus}`;
@@ -31,7 +34,16 @@ type Modal =
   | { kind: "add"; date: string; meal: MealSlot }
   | { kind: "swap"; batch: Batch }
   | { kind: "servings"; batch: Batch }
-  | { kind: "move"; date: string };
+  | { kind: "move"; date: string }
+  | { kind: "time"; date: string };
+
+/** The Week's time budget for one cooking day (weekly-meals.tsx computes it; planner-board only shows it). */
+export type DayTime = {
+  /** The day's limit, null while Mon–Fri meal limits are the rule; `label` names it ("Hands-on time · 15 min"). */
+  limit: TimeLimit | null; label: string; overridden: boolean; weekly: string | null;
+  /** The two headline times of the day's dishes together, when known. */
+  planned: string; problem: string | null;
+};
 
 type Props = {
   plan: PlanState;
@@ -43,8 +55,14 @@ type Props = {
   /** Applies an edit and saves it. Returns false when nothing was saved (the page shows the error). */
   commit: (edit: (plan: PlanState) => PlanState) => boolean;
   recipeHref: (batch: Batch) => string;
-  /** Eligible recipes for a weekday (0 = Sunday), best first, `meal`'s own first (+ Add breakfast, Swap dish). */
-  options: (day: number, meal?: MealSlot) => PlannerRecipe[];
+  /** Eligible recipes for a date, best first, `meal`'s own first (+ Add breakfast, Swap dish); with the date's other
+   * dishes (all but `replacing`) within the day's time limit. */
+  options: (date: string, meal?: MealSlot, replacing?: string) => PlannerRecipe[];
+  /** A cooking day's time budget line; `setDayTime` saves that weekday's override (null = the weekly default). */
+  dayTime?: (date: string, dishes: Batch[]) => DayTime | null;
+  setDayTime?: (date: string, limit: TimeLimit | null) => void;
+  /** Why the dishes of `from` cannot move to `to` (the destination day's time limit), else null. */
+  moveProblem?: (from: string, to: string) => string | null;
   onPicked?: (recipeId: string) => void;
   /** A dish that no longer meets the household's requirements (after Personalize my recipes): why, else null. */
   warning?: (batch: Batch) => string | null;
@@ -98,7 +116,7 @@ function DishCard({ batch, props, onOpen, stacked }: { batch: Batch; props: Prop
   const tryAnother = () => {
     tried.current.add(recipe.id);
     const inPlan = new Set(plan.batches.map(b => b.recipeId));
-    const options = props.options(weekdayOf(batch.cookDate), mealOf(batch)).filter(r => r.id !== recipe.id && !inPlan.has(r.id));
+    const options = props.options(batch.cookDate, mealOf(batch), batch.id).filter(r => r.id !== recipe.id && !inPlan.has(r.id));
     let next = options.find(r => !tried.current.has(r.id));
     if (!next && options.length) { tried.current = new Set([recipe.id]); next = options[0]; } // all shown: start again
     if (!next) { toastApi.toast({ title: t("noOther") }); return; }
@@ -200,6 +218,7 @@ export function PlannerBoard(props: Props) {
           const scheduled = dishes.length > 0 || cookingDays.includes(weekdayOf(date));
           const rows = mealSlots.filter(m => (scheduled && meals.includes(m)) || dishes.some(b => mealOf(b) === m));
           const stacked = dishes.length >= 3;
+          const time = scheduled ? props.dayTime?.(date, dishes) ?? null : null;
           const add = (
             <DropdownMenu dir={dir} modal={false}>
               <DropdownMenuTrigger asChild>
@@ -232,6 +251,14 @@ export function PlannerBoard(props: Props) {
                 {dishes.length > 0 ? <button type="button" className={text} onClick={() => setModal({ kind: "move", date })}
                   aria-label={t("moveDayFor", { date: dates.long(date) })} data-testid={`move-day-${date}`}>{t("moveDay")}</button> : !scheduled && add}
               </div>
+              {time && <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground" data-testid={`day-time-${date}`}>
+                <button type="button" className={`${text} -ms-2 text-start`} onClick={() => setModal({ kind: "time", date })} data-testid={`day-time-button-${date}`}
+                  aria-label={timeText(lang, "dayTime", { date: dates.long(date), limit: time.label })}>{time.label}</button>
+                {time.planned && <span data-testid={`day-time-planned-${date}`}>{timeText(lang, "planned", { times: time.planned })}</span>}
+                {time.problem && <p className="w-full font-medium text-warning" data-testid={`day-time-problem-${date}`}>{time.problem}{" "}
+                  <button type="button" className="font-medium text-primary underline underline-offset-4" onClick={() => setModal({ kind: "time", date })}
+                    data-testid={`day-time-change-${date}`}>{timeText(lang, "changeTime")}</button></p>}
+              </div>}
               {scheduled && (open || !dishes.length) && <div id={`day-body-${date}`}>
                 {rows.map(meal => {
                   const group = dishes.filter(b => mealOf(b) === meal);
@@ -261,7 +288,7 @@ export function PlannerBoard(props: Props) {
       <Dialog open={!!modal} onOpenChange={open => !open && close()}>
         <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto" data-testid="planner-dialog">
           {modal?.kind === "add" && (
-            <PickForm title={t("addMealTitle", { meal: mealName(modal.meal), date: dates.long(modal.date) })} options={options(weekdayOf(modal.date), modal.meal)} currentId={null} onClose={close}
+            <PickForm title={t("addMealTitle", { meal: mealName(modal.meal), date: dates.long(modal.date) })} options={options(modal.date, modal.meal)} currentId={null} onClose={close}
               onPick={recipe => {
                 if (!commit(p => addBatch(p, recipe.id, modal.date, household, undefined, modal.meal))) return;
                 show(modal.date);
@@ -271,7 +298,7 @@ export function PlannerBoard(props: Props) {
               }} />
           )}
           {modal?.kind === "swap" && (
-            <PickForm title={t("swapTitle", { title: recipes.get(modal.batch.recipeId)?.title ?? "" })} options={options(weekdayOf(modal.batch.cookDate), mealOf(modal.batch))}
+            <PickForm title={t("swapTitle", { title: recipes.get(modal.batch.recipeId)?.title ?? "" })} options={options(modal.batch.cookDate, mealOf(modal.batch), modal.batch.id)}
               currentId={modal.batch.recipeId} onClose={close}
               onPick={recipe => {
                 if (!commit(p => swapBatch(p, modal.batch.id, recipe.id))) return;
@@ -285,8 +312,12 @@ export function PlannerBoard(props: Props) {
               onSubmit={(serves, recipeYield) => commit(p => setServes(p, modal.batch.id, serves, recipeYield)) && close()} />
           )}
           {modal?.kind === "move" && (
-            <MoveForm plan={plan} from={modal.date} days={days} recipes={recipes} lang={lang} onClose={close}
+            <MoveForm plan={plan} from={modal.date} days={days} recipes={recipes} lang={lang} onClose={close} problem={props.moveProblem}
               onSubmit={next => { if (commit(() => next)) { show(next.batches.at(-1)!.cookDate); toast({ title: t("moved", { date: dates.short(next.batches.at(-1)!.cookDate) }) }); close(); } }} />
+          )}
+          {modal?.kind === "time" && props.dayTime && props.setDayTime && (
+            <DayTimeForm date={modal.date} lang={lang} time={props.dayTime(modal.date, cookedOn(plan, modal.date))!} onClose={close}
+              onSubmit={limit => { props.setDayTime!(modal.date, limit); close(); }} />
           )}
         </DialogContent>
       </Dialog>
@@ -418,8 +449,27 @@ function ServingsForm({ batch, recipe, week, lang, household, onSubmit, onClose 
 
 /** Move cooking day: every dish of the day moves together. Portions that would come before the new cooking day are listed
  * by dish, date and amount; each is moved to the new day or removed before Move is enabled. Applied as one change. */
-function MoveForm({ plan, from, days, recipes, lang, onSubmit, onClose }: {
-  plan: PlanState; from: string; days: string[]; recipes: Map<string, PlannerRecipe>; lang: string;
+/** One cooking day's time: its own limit, or back to the weekly default. Save applies it to that weekday. */
+function DayTimeForm({ date, lang, time, onSubmit, onClose }: { date: string; lang: string; time: DayTime; onSubmit: (limit: TimeLimit | null) => void; onClose: () => void }) {
+  const dates = useDateText(lang);
+  const [limit, setLimit] = useState<TimeLimit | null>(time.limit);
+  return <>
+    <DialogHeader>
+      <DialogTitle>{timeText(lang, "dayTitle", { date: dates.long(date) })}</DialogTitle>
+      <DialogDescription>{timeText(lang, time.limit ? "dayBudgetHint" : "legacyNote")}</DialogDescription>
+    </DialogHeader>
+    <TimePicker value={limit} onChange={setLimit} title={timeText(lang, "dayBudget")} testid="day-time-picker" />
+    {time.overridden && time.weekly && <button type="button" className={`${text} -ms-2 justify-self-start`} onClick={() => onSubmit(null)} data-testid="day-time-weekly">
+      {timeText(lang, "useWeekly", { limit: time.weekly })}</button>}
+    <DialogFooter className="gap-2 sm:gap-2">
+      <button type="button" className={secondary} onClick={onClose} data-testid="day-time-cancel">{timeText(lang, "cancel")}</button>
+      <button type="button" className={primary} disabled={!limit} onClick={() => limit && onSubmit(limit)} data-testid="day-time-save">{timeText(lang, "save")}</button>
+    </DialogFooter>
+  </>;
+}
+
+function MoveForm({ plan, from, days, recipes, lang, onSubmit, onClose, problem: problemOf }: {
+  plan: PlanState; from: string; days: string[]; recipes: Map<string, PlannerRecipe>; lang: string; problem?: (from: string, to: string) => string | null;
   onSubmit: (next: PlanState) => void; onClose: () => void;
 }) {
   const t = usePlannerCopy();
@@ -428,7 +478,8 @@ function MoveForm({ plan, from, days, recipes, lang, onSubmit, onClose }: {
   const [resolve, setResolve] = useState<Record<string, "move" | "remove">>({});
   const amount = (batch: Batch, serve: Serve) => serveAmount(serve, yieldOf(batch, recipes.get(batch.recipeId)));
   const conflicts = to ? moveConflicts(plan, from, to) : [];
-  const next = to ? moveCookingDay(plan, from, to, resolve, amount) : null;
+  const over = to ? problemOf?.(from, to) ?? null : null;
+  const next = to && !over ? moveCookingDay(plan, from, to, resolve, amount) : null;
   const unresolved = conflicts.some(c => !resolve[`${c.batchId}:${c.date}`]);
   return (
     <>
@@ -463,7 +514,7 @@ function MoveForm({ plan, from, days, recipes, lang, onSubmit, onClose }: {
           </div>;
         })}
       </div>}
-      {to && !next && <p role="status" className="text-sm text-muted-foreground" data-testid="move-problem">{unresolved ? t("moveUnresolved") : t("moveEmpty")}</p>}
+      {to && !next && <p role="status" className="text-sm text-muted-foreground" data-testid="move-problem">{over ?? (unresolved ? t("moveUnresolved") : t("moveEmpty"))}</p>}
       <DialogFooter className="gap-2 sm:gap-2">
         <button type="button" className={secondary} onClick={onClose} data-testid="move-cancel">{t("cancel")}</button>
         <button type="button" disabled={!next} onClick={() => next && onSubmit(next)} data-testid="button-confirm-move" className={primary}>{t("moveBtn")}</button>

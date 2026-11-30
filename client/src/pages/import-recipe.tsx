@@ -158,6 +158,8 @@ export default function ImportRecipe() {
     title: !title.trim() ? t("import.nameRequired") : null,
     ingredients: parsedIngredients.length === 0 ? t("import.ingredientsRequired") : null,
     steps: stepLines.length === 0 ? t("import.stepsRequired") : null,
+    // Every new recipe needs a prep time (Hands-on time, 2026-11-24); 0 is a real value, empty is missing.
+    prepTime: metadata.prepTime == null ? t("import.prepRequired") : null,
   };
   const fieldError = (field: keyof typeof fieldErrors) => (tried ? fieldErrors[field] : null);
   const context: TimingContext = {
@@ -412,7 +414,7 @@ export default function ImportRecipe() {
     if (busy.current || voiceBusy.current || isRecording) return;
     setTried(true);
     setSaveError(null);
-    if (fieldErrors.title || fieldErrors.ingredients || fieldErrors.steps) return;
+    if (fieldErrors.title || fieldErrors.ingredients || fieldErrors.steps || fieldErrors.prepTime) return;
     busy.current = true;
     setIsSaving(true);
     try {
@@ -609,6 +611,21 @@ export default function ImportRecipe() {
                 className={`w-full px-4 py-3 text-sm border rounded-lg bg-background focus-ring-quiet ${fieldError("title") ? "border-destructive" : "hairline"}`}
                 data-testid="input-title" />
               {fieldError("title") && <p id="import-title-error" className="mt-1 text-xs text-destructive" data-testid="error-title">{fieldError("title")}</p>}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              {(["prepTime", "cookTime"] as const).map(field => {
+                const error = field === "prepTime" ? fieldError("prepTime") : null;
+                return <div key={field}>
+                  <label htmlFor={`import-${field}`} className="block text-sm font-medium text-foreground mb-2">{t(field === "prepTime" ? "import.prepLabel" : "import.cookLabel")}</label>
+                  <input id={`import-${field}`} type="number" inputMode="numeric" min={0} max={10080} step={1} value={metadata[field] ?? ""}
+                    onChange={e => { const v = e.target.value === "" ? null : Math.round(Number(e.target.value)); setMetadata(m => ({ ...m, [field]: v !== null && Number.isFinite(v) && v >= 0 && v <= 10080 ? v : null })); }}
+                    aria-invalid={error ? true : undefined} aria-describedby={error ? `import-${field}-error` : undefined} required={field === "prepTime"}
+                    className={`w-full px-4 py-3 text-sm border rounded-lg bg-background focus-ring-quiet ${error ? "border-destructive" : "hairline"}`}
+                    data-testid={`input-${field}`} />
+                  {error && <p id={`import-${field}-error`} className="mt-1 text-xs text-destructive" data-testid={`error-${field}`}>{error}</p>}
+                </div>;
+              })}
             </div>
 
             <div>

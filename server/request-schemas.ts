@@ -3,6 +3,7 @@ import { batchProblem, isCalendarDate, mealSlots, shiftDate } from "../shared/co
 import { creditKind, creditName, recipeCreditInput } from "../shared/recipe-credit";
 import { analysisMatches, stepAnalysisSchema } from "../shared/step-timing";
 import { ingredientPartSchema } from "../shared/ingredient-parse";
+import { HOME_TASK_ORIGINS } from "../shared/home-tasks";
 
 const line = z.string().trim().min(1).max(1000);
 const safeURL = z.string().max(2048).url().refine(value => {
@@ -47,6 +48,9 @@ export const recipeInput = recipeBase.extend({
 }).transform(value => value.creditKind ? {
   ...value, ...recipeCreditInput.parse({ creditKind: value.creditKind, creditName: value.creditName }),
 } : value);
+/** A recipe being saved: a prep time is required (0 is a value; missing is not), 2026-11-24. Older rows stay readable, and
+ * a parsed recipe may lack it while it is still a preview to correct. */
+export const newRecipeInput = recipeInput.refine(value => value.prepTime != null, { path: ["prepTime"], message: "Add the prep time in minutes." });
 // Customer edits of an AI draft: content only. Tags, provenance and status are server-controlled.
 export const draftEdit = recipeBase.pick({ title: true, ingredients: true, steps: true, prepTime: true, cookTime: true, servings: true })
   .extend({ description: z.string().trim().max(400).optional() }).partial().strict()
@@ -91,6 +95,9 @@ export const homeTaskInput = z.object({
   image: groceryExtraCreate.shape.image.unwrap().nullable(),
   completedAt: z.string().datetime({ offset: true }).nullable(),
   createdAt: z.string().datetime({ offset: true }).optional(),
+  origin: z.enum(HOME_TASK_ORIGINS).nullable().default(null),
+  timerStartedAt: z.string().datetime({ offset: true }).nullable().default(null),
+  timeSpentSeconds: z.number().int().min(0).max(100 * 365 * 86400).nullable().default(null),
 }).strict();
 // The Week: the whole cooking plan in one PUT (docs/cooking-plan.md). `approved` is what Groceries use.
 /** A calendar week, named by its Monday ("2026-11-16"). */

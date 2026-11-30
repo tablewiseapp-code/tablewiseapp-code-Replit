@@ -41,16 +41,16 @@ const catalog = [
   r("congee", "Breakfast", null, ["1 cup rice", "water"], ["Gluten-free"]),
   r("stew", "Dinner", 15, ["potatoes", "eggs"], ["Gluten-free"]),
 ];
-const input: GeneratorInput = { meal: "Breakfast", day: 4, query: "", maxMinutes: null, style: "quick", servings: 5, diets: ["glutenFree"] };
+const input: GeneratorInput = { meal: "Breakfast", day: 4, query: "", time: { mode: "ready", max: null }, style: "quick", servings: 5, diets: ["glutenFree"] };
 const kitchen = { ...defaultSettings(), kitchen: { devices: ["Oven", "Air fryer", "Stovetop", "Microwave"] as never } }; // steps name no device: only a full kitchen
 const ids = (patch: Partial<GeneratorInput>) => generateMeals(catalog, kitchen, { ...input, ...patch });
 assert.deepEqual(ids({}).recipes.map(x => x.id).sort(), ["congee", "frittata", "hash"], "breakfast only; gluten-free needs the tag");
-assert.deepEqual(ids({ query: "eggs and potatoes", maxMinutes: 15 }).recipes.map(x => x.id), ["hash"], "exactly 15 minutes passes; unknown time never does");
+assert.deepEqual(ids({ query: "eggs and potatoes", time: { mode: "ready", max: 15 } }).recipes.map(x => x.id), ["hash"], "exactly 15 minutes passes; unknown time never does");
 assert.equal(ids({ query: "eggs and potatoes", style: "chef" }).recipes[0].id, "frittata", "Chef challenge favours the most involved");
 assert.equal(ids({ query: "pancakes" }).noMatch, "search");
-assert.equal(ids({ maxMinutes: 15, query: "rice" }).noMatch, "search");
+assert.equal(ids({ time: { mode: "ready", max: 15 }, query: "rice" }).noMatch, "search");
 assert.equal(ids({ meal: "Lunch" }).noMatch, "restrictions");
-assert.equal(generateMeals([catalog[2]], kitchen, { ...input, maxMinutes: 30 }).noMatch, "time");
+assert.equal(generateMeals([catalog[2]], kitchen, { ...input, time: { mode: "ready", max: 30 } }).noMatch, "time");
 { // Devices edited for this meal replace the household's, only here.
   const { generatorSettings } = await import("../client/src/lib/meal-generator");
   const s = { ...defaultSettings(), kitchen: { devices: ["Oven" as const] } };

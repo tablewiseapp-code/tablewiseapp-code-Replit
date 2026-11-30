@@ -5,6 +5,7 @@ import { selectableDevices, type DeviceId } from "./device-requirements";
 import { plannerCookingMethods } from "./planner-filters";
 import { mealSlots, type MealSlot } from "./meal-plan";
 import { sanitizeStores, type StoreChoice } from "./grocery-stores";
+import { timeLimit, type TimeLimit } from "./recipe-time";
 
 // My Basic Settings and Your household. Postgres (household_settings, per owner) is the source of truth; localStorage
 // is the synchronous copy every page reads, like the Week (meal-plan.ts). The document is versioned and sanitized.
@@ -47,13 +48,17 @@ export type HouseholdSetup = {
    * The chef challenge evening's dinner is not limited. */
   weeknightMax: Record<MealSlot, number | null>;
   challenge: { when: typeof challengeWhen[number]; day: number | null };
+  /** The Week's time per cooking day (2026-11-24): a weekly default and per-weekday overrides (0 = Sunday), for all dishes
+   * cooked that day. null = never chosen: Hands-on time · 15 min, unless weeknightMax holds a Mon–Fri limit, which then
+   * stays the rule until a day budget is chosen (the two never apply together; budget.ts). */
+  timeBudget: { week: TimeLimit; days: Partial<Record<number, TimeLimit>> } | null;
   /** Dinners the last suggestion placed and not yet approved, and dinners swapped out of this draft. */
   suggested: string[]; declined: string[];
   /** planKey() of the settings the Week was last planned with (or kept with); null = not recorded yet. */
   plannedWith: string | null;
 };
-export const defaultSetup = (): HouseholdSetup => ({ status: "new", step: 0, scheduled: false, style: "everyday", evenings: null, fixedDays: [], noRestrictions: false, weeknightMax: { Breakfast: null, Lunch: null, Dinner: null },
-  challenge: { when: "day", day: null }, suggested: [], declined: [], plannedWith: null });
+export const defaultSetup = (): HouseholdSetup => ({ status: "new", step: 0, scheduled: false, style: "quick", evenings: null, fixedDays: [], noRestrictions: false, weeknightMax: { Breakfast: null, Lunch: null, Dinner: null },
+  challenge: { when: "day", day: null }, timeBudget: null, suggested: [], declined: [], plannedWith: null });
 
 /** Settings → Recipe View: what every recipe card shows besides name, time and servings. */
 export const recipeDetails = ["prepTime", "cookTime", "dietaryTags", "mainTool"] as const;
@@ -88,6 +93,8 @@ export type BasicSettings = {
   shopping: { budgetFriendly: boolean; reuseIngredients: boolean; pantry: string[]; stores: StoreChoice[]; storesAsked: boolean };
   setup: HouseholdSetup;
   recipeView: RecipeView;
+  /** Home Tasks' Music shortcut: the provider link chosen on first use (https only); null = not chosen. */
+  musicLink: string | null;
 };
 
 export const defaultSettings = (): BasicSettings => ({
@@ -99,8 +106,14 @@ export const defaultSettings = (): BasicSettings => ({
   planning: { meals: ["Breakfast", "Lunch", "Dinner"], cookingDays: 7, leftovers: "none", repeatFavorites: false, variety: "balanced", novelty: "balanced",
     mealRules: { Breakfast: noRule(), Lunch: noRule(), Dinner: noRule() } },
   shopping: { budgetFriendly: false, reuseIngredients: false, pantry: [], stores: [], storesAsked: false },
-  setup: defaultSetup(), recipeView: defaultRecipeView(),
+  setup: defaultSetup(), recipeView: defaultRecipeView(), musicLink: null,
 });
+
+/** A saved music link: an https URL of at most 500 characters, else null. */
+export function musicLink(v: unknown): string | null {
+  if (typeof v !== "string" || v.length > 500) return null;
+  try { return new URL(v.trim()).protocol === "https:" ? new URL(v.trim()).href : null; } catch { return null; }
+}
 
 // ---- Sanitizing: unknown/invalid values are dropped field by field, never the whole document. ----
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -122,11 +135,17 @@ const prefs = (raw: unknown, shared: Record<string, unknown>): CookingPrefs => {
 
 const days = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b) : []);
 const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 150))].slice(0, 60) : []);
+function timeBudget(raw: unknown): HouseholdSetup["timeBudget"] {
+  const week = timeLimit(obj(raw).week);
+  if (!week) return null;
+  const days = Object.entries(obj(obj(raw).days)).flatMap(([d, v]) => /^[0-6]$/.test(d) && timeLimit(v) ? [[Number(d), timeLimit(v)!] as const] : []);
+  return { week, days: Object.fromEntries(days) };
+}
 function setup(raw: unknown): HouseholdSetup {
   const r = obj(raw), c = obj(r.challenge);
   return {
     status: r.status === "skipped" || r.status === "done" ? r.status : "new", step: int(r.step, 0, 5, 0),
-    scheduled: typeof r.scheduled === "boolean" ? r.scheduled : r.status === "done", style: oneOf(cookingStyles, r.style, "everyday"),
+    scheduled: typeof r.scheduled === "boolean" ? r.scheduled : r.status === "done", style: oneOf(cookingStyles, r.style, "quick"),
     evenings: r.evenings === null || r.evenings === undefined ? null : int(r.evenings, 1, 7, 3), fixedDays: days(r.fixedDays),
     noRestrictions: bool(r.noRestrictions),
     // An earlier single limit applied to the suggested dinners, so it becomes the dinner limit.
@@ -135,6 +154,7 @@ function setup(raw: unknown): HouseholdSetup {
       return [meal, (weeknightTimeOptions as readonly unknown[]).includes(raw) ? raw as number : null];
     })) as Record<MealSlot, number | null>,
     challenge: { when: oneOf(challengeWhen, c.when, "day"), day: Number.isInteger(c.day) && (c.day as number) >= 0 && (c.day as number) <= 6 ? c.day as number : null },
+    timeBudget: timeBudget(r.timeBudget),
     suggested: ids(r.suggested), declined: ids(r.declined),
     plannedWith: typeof r.plannedWith === "string" && /^[0-9a-z]{1,16}$/.test(r.plannedWith) ? r.plannedWith : null,
   };
@@ -194,7 +214,7 @@ export function sanitizeSettings(raw: unknown): BasicSettings {
       repeatFavorites: bool(p.repeatFavorites), variety: oneOf(varietyOptions, p.variety, "balanced"), novelty: oneOf(noveltyOptions, p.novelty, "balanced"),
       mealRules: Object.fromEntries(mealSlots.map(m => [m, mealRule(obj(p.mealRules)[m])])) as Record<MealSlot, MealRule> },
     shopping: { budgetFriendly: bool(s.budgetFriendly), reuseIngredients: bool(s.reuseIngredients), pantry: terms(s.pantry), stores: sanitizeStores(s.stores), storesAsked: bool(s.storesAsked) },
-    setup: setup(r.setup), recipeView: recipeView(r.recipeView),
+    setup: setup(r.setup), recipeView: recipeView(r.recipeView), musicLink: musicLink(r.musicLink),
   };
 }
 
@@ -291,9 +311,10 @@ export function useSavedSettings() {
     });
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
     window.addEventListener("storage", refresh);
+    window.addEventListener(settingsChangedEvent, refresh); // this tab's own saves (a Week day's time limit)
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", onVisible);
-    return () => { window.removeEventListener("storage", refresh); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", onVisible); };
+    return () => { window.removeEventListener("storage", refresh); window.removeEventListener(settingsChangedEvent, refresh); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", onVisible); };
   }, []);
   return settings;
 }
@@ -344,7 +365,10 @@ export const emptyMember = (kind: Member["kind"], name: string): Member =>
  * bookkeeping). The Week asks to update when it differs from setup.plannedWith. */
 /** `filters`: the Week → Plan filters when they differ from the defaults (planFilters() in week-filters.ts); they live in browser storage. */
 export function planKey(s: BasicSettings, filters: unknown = null): string {
-  const { status: _status, step: _step, scheduled: _scheduled, suggested: _suggested, declined: _declined, plannedWith: _plannedWith, ...setup } = s.setup;
+  // An unchosen time budget is left out, so the key of settings saved before it existed is unchanged.
+  const { status: _status, step: _step, scheduled: _scheduled, suggested: _suggested, declined: _declined, plannedWith: _plannedWith, timeBudget, ...rest } = s.setup;
+  // A day's own override is a tweak to this week's day, not a reason to ask "Your preferences have been changed".
+  const setup = timeBudget ? { ...rest, timeBudget: timeBudget.week } : rest;
   const { stores: _stores, storesAsked: _storesAsked, ...shopping } = s.shopping;
   const text = JSON.stringify([{ ...s.household, members: s.household.members.map(({ name: _name, ...m }) => m) }, s.dietary, s.kitchen, s.cooking, s.planning, shopping, setup, ...(filters ? [filters] : [])]);
   let h = 2166136261;

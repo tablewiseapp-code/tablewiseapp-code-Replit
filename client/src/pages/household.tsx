@@ -128,7 +128,7 @@ export default function Household() {
         ))}
       </div>
       <button type="button" className="btn btn-text -ms-2 mt-2" data-testid="style-default"
-        onClick={() => save(x => ({ ...x, setup: { ...x.setup, style: "everyday" } }), () => go(index + 1))}>{t("useEveryday")}</button>
+        onClick={() => save(x => ({ ...x, setup: { ...x.setup, style: "quick" } }), () => go(index + 1))}>{t("useDefault")}</button>
     </>,
     people: () => <>
       <Counter label={t("adults")} value={counts.adults} canLess={counts.adults > 0 && (removable("adult") || !settings.household.members.length)} canMore={people < MAX_PEOPLE}

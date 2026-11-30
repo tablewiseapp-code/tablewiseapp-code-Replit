@@ -4,7 +4,8 @@
 import { householdCounts, type BasicSettings } from "./basic-settings";
 import { addBatch, cookedOn, draftMeal, mealSlots, type MealSlot, type PlanState } from "./meal-plan";
 import { currentMeal, dateInWeek } from "@shared/cooking-plan";
-import { checkEligibility, personalize, rankRecipe, total, weeknightLimit, type EngineRecipe, type Eligibility } from "./preference-engine";
+import { checkEligibility, dayLimit, personalize, rankRecipe, total, weeknightLimit, type EngineRecipe, type Eligibility } from "./preference-engine";
+import { fitsTime } from "./recipe-time";
 
 export const weekOrder = [1, 2, 3, 4, 5, 6, 0]; // Mon … Sun
 const DINNER = "Dinner" as const;
@@ -49,15 +50,17 @@ export function dinnerEligibility(recipe: EngineRecipe, settings: BasicSettings,
 export type Fits<T> = (recipe: T) => boolean;
 const any = () => true;
 
-/** Eligible recipes of one meal (dinner by default) for one day, best first. `exclude`: recipes not to offer (already planned, declined). */
+/** Eligible recipes of one meal (dinner by default) for one day, best first. `exclude`: recipes not to offer (already planned, declined).
+ * `others`: the other dishes cooked that day; with them the recipe must fit the day's time limit (dayLimit). */
 export function rankedForDay<T extends EngineRecipe>(catalog: readonly T[], settings: BasicSettings, day: number,
-  { meal = DINNER, exclude = new Set<string>(), chosen = [], challenge = false, seed = "", fits = any }: { meal?: MealSlot; exclude?: Set<string>; chosen?: readonly EngineRecipe[]; challenge?: boolean; seed?: string; fits?: Fits<T> } = {}): T[] {
+  { meal = DINNER, exclude = new Set<string>(), chosen = [], challenge = false, seed = "", fits = any, others = [] }: { meal?: MealSlot; exclude?: Set<string>; chosen?: readonly EngineRecipe[]; challenge?: boolean; seed?: string; fits?: Fits<T>; others?: readonly EngineRecipe[] } = {}): T[] {
   const pool = catalog.filter(r => r.mealType === meal && checkEligibility(r, settings, undefined, meal).eligible);
   const order = [...pool].sort((a, b) => effort(a) - effort(b));
   const pct = (r: EngineRecipe) => (order.length > 1 ? order.indexOf(r as T) / (order.length - 1) : 0.5);
   const target = challenge ? 1 : settings.setup.style === "quick" ? 0 : 0.4;
   const dayType = day === 0 || day === 6 ? "weekend" as const : "weekday" as const;
-  return pool.filter(r => !exclude.has(r.id) && fits(r) && checkEligibility(r, settings, undefined, meal, day).eligible)
+  const limit = dayLimit(settings, day);
+  return pool.filter(r => !exclude.has(r.id) && fits(r) && fitsTime([...others, r], limit) && checkEligibility(r, settings, undefined, meal, day).eligible)
     .map(r => ({ r, score: rankRecipe(r, settings, { day: dayType, selected: chosen }).score - 4 * Math.abs(pct(r) - target), tie: hash(`${seed}:${r.id}`) }))
     .sort((a, b) => b.score - a.score || a.tie - b.tie).map(x => x.r);
 }
@@ -71,12 +74,12 @@ const isChallenge = (settings: BasicSettings, day: number) => challengeDays(sett
  * breakfasts. The Week filters narrow them; when no recipe passes the filters, `fallback` (the filters without the Deal)
  * is tried, then every recipe that passes the restrictions. Restrictions are never relaxed. */
 export function dishOptions<T extends EngineRecipe>(catalog: readonly T[], settings: BasicSettings, day: number,
-  { exclude, chosen, seed = "", fits = any, fallback, meal: first }: { exclude?: Set<string>; chosen?: readonly EngineRecipe[]; seed?: string; fits?: Fits<T>; fallback?: Fits<T>; meal?: MealSlot } = {}): T[] {
+  { exclude, chosen, seed = "", fits = any, fallback, meal: first, others }: { exclude?: Set<string>; chosen?: readonly EngineRecipe[]; seed?: string; fits?: Fits<T>; fallback?: Fits<T>; meal?: MealSlot; others?: readonly EngineRecipe[] } = {}): T[] {
   const challenge = isChallenge(settings, day);
   // That meal's recipes first (+ Add breakfast), then dinners, lunches, breakfasts.
   const order = [...mealSlots].reverse().sort((a, b) => Number(b === first) - Number(a === first));
   const ranked = (f: Fits<T>) => dedupe(order.flatMap(meal =>
-    rankedForDay(catalog, settings, day, { meal, exclude, chosen, challenge: challenge && meal === DINNER, seed, fits: f })));
+    rankedForDay(catalog, settings, day, { meal, exclude, chosen, challenge: challenge && meal === DINNER, seed, fits: f, others })));
   const filtered = ranked(fits);
   if (filtered.length) return filtered;
   const loose = fallback ? ranked(fallback) : [];

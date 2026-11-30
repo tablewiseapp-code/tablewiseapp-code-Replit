@@ -8,6 +8,7 @@ import { cookNowOptions } from "./week-suggestions";
 import { ingredientType } from "./on-hand";
 import type { BasicSettings } from "./basic-settings";
 import type { EngineRecipe } from "./preference-engine";
+import { fitsTime, type TimeLimit } from "./recipe-time";
 
 /** The protein choices, in browsing order (Beef, Chicken first), each with the English ingredient words it matches.
  * A broad choice includes its specific kinds (Fish matches salmon); a specific one only itself (Salmon needs salmon). */
@@ -87,12 +88,13 @@ export function searchSettings(settings: BasicSettings, extra: { diets: DietPatt
 }
 
 /** No protein: any eligible main dish (opening the sheet shows one at once). */
-export type DishSearch = { protein?: Protein; leaveOut: string[]; diets: DietPattern[]; allergies: Allergen[] };
+/** `time`: Cook now's "How much time do you have?" (absent = no limit). */
+export type DishSearch = { protein?: Protein; leaveOut: string[]; diets: DietPattern[]; allergies: Allergen[]; time?: TimeLimit };
 /** Eligible main dishes using the protein as their main ingredient and none of the Leave out ingredients, best first
  * (Cook now's order). Empty: "No matching dish yet". */
 export function findMyDish<T extends EngineRecipe>(catalog: readonly T[], settings: BasicSettings, search: DishSearch, now = new Date()): T[] {
   return cookNowOptions(catalog, searchSettings(settings, search), now)
-    .filter(r => mainDish(r, search.protein) && (!search.protein || usesAsMain(r, search.protein)) && !search.leaveOut.some(term => leavesOut(r, term)));
+    .filter(r => mainDish(r, search.protein) && (!search.protein || usesAsMain(r, search.protein)) && !search.leaveOut.some(term => leavesOut(r, term)) && fitsTime(r, search.time ?? null));
 }
 
 /** The other ingredients the dish needs (indices into its lines): everything needed except the protein searched for. */

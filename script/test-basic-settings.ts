@@ -686,7 +686,7 @@ test("acceptance: Paleo + Asian gets an Asian dish first; Carnivore + Asian stil
     d("pasta-thai", "Dinner", "Thai", ["200 g rice noodles", "1 tbsp soy sauce"]),
   ];
   const household = (diet: "paleo" | "carnivore") => withSettings(s => ({ ...s, kitchen: { devices: ["Stovetop"] }, household: { ...s.household, servingsMode: "fixed" as const, fixedServings: 2 },
-    dietary: { ...s.dietary, diets: [diet], preferredCuisines: ["Asian"] }, setup: { ...s.setup, evenings: 2 } }));
+    dietary: { ...s.dietary, diets: [diet], preferredCuisines: ["Asian"] }, setup: { ...s.setup, style: "everyday" as const, evenings: 2 } }));
   const evening = new Date(2026, 10, 18, 19);
   // Cook now and Show another (the same list): Asian Paleo first, then the other Paleo dish; never the non-Paleo Thai dish.
   assert.deepEqual(cookNowOptions(fixtures, household("paleo"), evening).map(r => r.id), ["paleo-thai", "paleo-british"]);

@@ -15,11 +15,17 @@ import { ingredientType } from "@/lib/on-hand";
 import { checkedLast } from "@/lib/checked-last";
 import { groceryMeasure } from "@/lib/grocery-meal-removal";
 import { findMyDish, nextDish, otherIngredients, proteinChoices, specificProteins, type DishSearch, type Protein, type ProteinKey } from "@/lib/find-my-dish";
+import { TimePicker } from "@/components/time-picker";
+import { defaultTimeLimit, type TimeLimit } from "@/lib/recipe-time";
+import { noneText, timeText } from "@/lib/time-copy";
 import { allergens, ingredientPrefIds, type Allergen, type DietPattern } from "@shared/food-rules";
 import type { PlannerRecipe } from "@/lib/planner-recipes";
 import type { Recipe } from "@/lib/storage";
 
 type Option = { key: string; label: string; specific?: boolean };
+/** Cook now's time selection, kept for this visit (a return from the recipe page finds it), not saved; a reload starts at
+ * Hands-on time · 15 min. Independent of the Week's day budget. */
+let cookNowTime: TimeLimit = defaultTimeLimit;
 
 /** An editable single-select dropdown: closed at first; the arrow, ArrowDown or typing opens it. Typing narrows the
  * options; Enter or "Use “…”" takes the person's own text. Same pattern as the grocery list's product search. */
@@ -118,12 +124,27 @@ function Search({ catalog }: { catalog: Recipe[] }) {
   const [leaveOut, setLeaveOut] = useState<{ key: string | null; label: string }[]>([]);
   const [diets, setDiets] = useState<DietPattern[]>([]);
   const [allergies, setAllergies] = useState<Allergen[]>([]);
+  const [time, setTime] = useState(cookNowTime);
+  /** The search with the time limit. id null: nothing fits the time (the picker stays to change it). null: nothing fits even
+   * with Any time (the form says "No matching dish yet"). The current dish stays while it still qualifies. */
+  type Results = { list: PlannerRecipe[]; id: string | null; seen: Set<string>; last: boolean; protein: string; search: DishSearch };
+  const run = (search: DishSearch, limit: TimeLimit, have: ReadonlySet<string>, keep?: Results): Results | null => {
+    const list = findMyDish(planner, settings, { ...search, time: limit });
+    const protein = keep?.protein ?? "";
+    const withProtein = !!search.protein;
+    if (!list.length) return findMyDish(planner, settings, search).length ? { list, id: null, seen: keep?.seen ?? new Set(), last: false, protein, search } : null;
+    const seen = keep?.seen ?? new Set<string>();
+    const id = keep?.id && list.some(r => r.id === keep.id) ? keep.id
+      : (nextDish(list, seen, have, withProtein) ?? nextDish(list, new Set(), have, withProtein))!.id;
+    return { list, id, seen: new Set([...seen, id]), last: false, protein, search };
+  };
   // Opening the sheet shows a dish at once, with no selection.
-  const [results, setResults] = useState<{ list: PlannerRecipe[]; id: string; seen: Set<string>; last: boolean; protein: string } | null>(() => {
-    const list = findMyDish(planner, settings, { leaveOut: [], diets: [], allergies: [] });
-    return list.length ? { list, id: list[0].id, seen: new Set([list[0].id]), last: false, protein: "" } : null;
-  });
+  const [results, setResults] = useState<Results | null>(() => run({ leaveOut: [], diets: [], allergies: [] }, time, new Set()));
   const [none, setNone] = useState(!results);
+  const changeTime = (limit: TimeLimit) => {
+    cookNowTime = limit; setTime(limit);
+    if (results) setResults(run(results.search, limit, new Set(have.keys()), { ...results, last: false }));
+  };
   /** Ingredients tapped as had in this sheet (ingredientType → label without quantity), in tap order. Not a quantity. */
   const [have, setHave] = useState<Map<string, string>>(new Map());
   const [focusKey, setFocusKey] = useState<number | null>(null);
@@ -141,10 +162,9 @@ function Search({ catalog }: { catalog: Recipe[] }) {
   const find = () => {
     const text = protein;
     const search: DishSearch = { protein: text.trim() ? toProtein(text) : undefined, leaveOut: leaveOut.map(x => x.key ?? x.label), diets, allergies };
-    const list = findMyDish(planner, settings, search);
-    const first = nextDish(list, new Set(), haveKeys, !!text.trim());
-    setNone(!first);
-    setResults(first ? { list, id: first.id, seen: new Set([first.id]), last: false, protein: text.trim() } : null);
+    const found = run(search, time, haveKeys, { list: [], id: null, seen: new Set(), last: false, protein: text.trim(), search });
+    setNone(!found);
+    setResults(found);
   };
 
   const addLeaveOut = (label: string, key: string | null) => {
@@ -153,8 +173,14 @@ function Search({ catalog }: { catalog: Recipe[] }) {
   };
   const held = { diets: settings.dietary.diets, allergies: settings.dietary.allergies };
 
+  const picker = <TimePicker value={time} onChange={changeTime} testid="cook-now-time" />;
+  if (results && !results.id) return <div className="grid gap-4" data-testid="find-my-dish-result">
+    {picker}
+    <p role="status" className="text-sm" data-testid="cook-now-time-none">{noneText(lang, time)}</p>
+    <button type="button" className="btn btn-text justify-self-start" onClick={() => setResults(null)} data-testid="find-my-dish-edit">{c("editSearch")}</button>
+  </div>;
   if (results) {
-    const recipe = byId.get(results.id)!;
+    const recipe = byId.get(results.id!)!;
     const lines = recipeText(recipe, translations.get(recipe.id), lang as never).ingredients;
     const rows = otherIngredients(recipe, !!results.protein).map(i => ({ i, type: ingredientType(recipe.ingredients[i]) }));
     const shown = checkedLast(rows, r => have.has(r.type));
@@ -166,7 +192,9 @@ function Search({ catalog }: { catalog: Recipe[] }) {
     const names = [...new Set([results.protein, ...have.values()].filter(Boolean))];
     const allHad = rows.length > 0 && rows.every(r => have.has(r.type));
     return <div className="grid gap-4" data-testid="find-my-dish-result">
-      <RecipeCard recipe={recipe} href={`/recipe/${encodeURIComponent(recipe.id)}`} row testId={`find-my-dish-recipe-${recipe.id}`} />
+      {picker}
+      <p className="sr-only" aria-live="polite" data-testid="cook-now-announce">{timeText(lang, "showing", { title: recipeText(recipe, translations.get(recipe.id), lang as never).title })}</p>
+      <RecipeCard recipe={recipe} href={`/recipe/${encodeURIComponent(recipe.id)}`} row testId={`find-my-dish-recipe-${recipe.id}`} times={time.mode} ids={{ meta: "cook-now-times" }} />
       {names.length > 0 && <p className="text-sm" aria-live="polite" data-testid="find-my-dish-have">{c("youHave", { name: names.join(", ") })}</p>}
       <div>
         <h3 className="text-sm font-semibold" data-testid="find-my-dish-need-title">{c(allHad ? "haveAll" : "alsoNeed")}</h3>

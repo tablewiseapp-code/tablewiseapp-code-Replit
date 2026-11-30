@@ -1,7 +1,7 @@
 # TableWise — Architecture
 
 > Source of truth for how the system is built. Product meaning and vocabulary live in [docs/PRODUCT.md](docs/PRODUCT.md).
-> Last reviewed: 2026-11-22. Feature-level detail lives in the other files under `docs/`.
+> Last reviewed: 2026-11-29. Feature-level detail lives in the other files under `docs/`.
 
 ## System in one paragraph
 
@@ -83,9 +83,9 @@ Tables are defined in `shared/schema.ts`.
 | `shared_grocery_lists` | a share link: a saved copy of a grocery list, its token and role; deleted after 30 days | per owner, readable by link |
 | `shared_grocery_items` | the items of a shared copy (text, ticked, note) | per shared list |
 | `recipe_sources` | where an imported recipe came from (YouTube link, video id, status `mock` until real extraction exists); one per recipe, one per owner and video | per owner (operator-only writes, like recipes) |
-| `home_tasks` | Home tasks: name, due date (calendar date), priority, optional resized JPEG photo, completed and created times; id is client-generated so Undo after Delete restores the same task | per owner |
+| `home_tasks` | Home tasks: name, due date (calendar date), priority, optional resized JPEG photo, completed and created times, `origin` (`home` or `home-tasks`, written once; NULL = unknown), and the timer: `timer_started_at` (NULL = not running) and `time_spent_seconds` (finished intervals; NULL = never started; rules in `shared/home-tasks.ts`; migration 0024); id is client-generated so Undo after Delete restores the same task | per owner |
 | `household_tasks` | seeded suggested task names in three languages | global |
-| `household_settings` | Basic Settings, Your household, My stores (`shopping.stores`: store id and methods; the catalog and its logos are `client/src/lib/grocery-stores.ts` and `client/public/store-logos/`) and Recipe View (`recipeView`; settings saved before it read the Week's old browser switch `tablewise:nutrition-details:v1` once) as one JSON document, sanitized by the client (`client/src/lib/basic-settings.ts`); `GET`/`PUT /api/household-settings` | per owner |
+| `household_settings` | Basic Settings, Your household, My stores (`shopping.stores`: store id and methods; the catalog and its logos are `client/src/lib/grocery-stores.ts` and `client/public/store-logos/`) the Week's time per cooking day (`setup.timeBudget`: weekly default and per-weekday overrides; null = never chosen) Home Tasks' Music link (`musicLink`, https only) and Recipe View (`recipeView`; settings saved before it read the Week's old browser switch `tablewise:nutrition-details:v1` once) as one JSON document, sanitized by the client (`client/src/lib/basic-settings.ts`); `GET`/`PUT /api/household-settings` | per owner |
 | `week_plans` | the Week: `week_start` (Monday), the browser's picked recipe ids, the dishes in `plan_assignments` (`Batch[]` from `shared/cooking-plan.ts`: recipe, cooking date, serving dates with adults/kids or servings, optional yield), the dishes as last approved in `approved_batches` (NULL = never; Groceries use these; migration 0022), `locked` (the two are equal) and `proposed` (the draft was made) and `on_hand` (Cook with what I have: proteins on hand with optional amounts, the grocery rows confirmed as covered, and Minimize groceries; NULL = none; migration 0023; `client/src/lib/on-hand.ts`); one row per owner and week, replaced whole on each save (`GET /api/week-plan?week=`, `PUT /api/week-plan` with `batches` and `approved`). Rows saved with Breakfast/Lunch/Dinner slots are converted when read (`fromLegacy`) | per owner |
 | `recipe_marks` | recipes an owner liked or imported (`kind` `liked` or `imported`); `GET /api/my-recipes`, `PUT`/`DELETE /api/recipe-likes/:id` | per owner |
 | `accounts` | email (lowercase, unique), scrypt `password_hash` (nullable, for a future Google-only account), the `owner_id` every owner-scoped table uses, optional `display_name` and `photo` (resized JPEG data URL) with a `photo_version` for its cacheable link | per account |
@@ -133,7 +133,7 @@ Spend is capped in `server/security.ts` (a global budget per minute, hour and da
 
 1. **Per-user data goes in Postgres**, scoped by owner. Do not add new `localStorage` stores for user data.
 2. **Schema changes need a reviewed migration.** Add `migrations/000N_*.sql` with constraint names that match what drizzle-kit generates, apply it to the local Docker database, then run `sh script/db-dump.sh` to refresh `db/init/tablewise.sql.gz`. Also apply it to the Replit development database (`psql "$DATABASE_URL" -f migrations/000N_*.sql` in the Replit Shell) before publishing: Replit's publish makes the production schema match the development database, so a table or column missing there is dropped from production with its data. If the publish screen lists any DROP under "Development database changes detected", cancel it.
-3. **Validate every request body** with a Zod schema in `server/request-schemas.ts`.
+3. **Validate every request body** with a Zod schema in `server/request-schemas.ts`. A new recipe goes through `newRecipeInput` (a prep time is required; `storage.createRecipe` enforces it for every path).
 4. **Every user-facing string goes through i18n** in English, Russian and Hebrew (`client/src/lib/i18n.tsx` or the feature's `*-copy.ts`). Check right-to-left layout.
 5. **Use the design tokens** in `client/src/index.css`. No hardcoded hex colours.
 6. **The app must work with AI off.** Hide or disable AI controls rather than letting them fail.

@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { MoreHorizontal } from "lucide-react";
+import { useLocation } from "wouter";
+import { MoreHorizontal, Music, Pause, Play } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/hooks/use-toast";
@@ -9,7 +10,8 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { groceryPhoto } from "@/components/grocery-list/grocery-add-item";
 import { homeTaskText, type HomeTaskCopyKey } from "@/lib/home-tasks-copy";
-import { localDate, nextDay, type HomeTask, type HomeTaskPriority } from "@shared/home-tasks";
+import { loadSettings, musicLink, updateSettings } from "@/lib/basic-settings";
+import { formatSpent, localDate, nextDay, startTimer, stopTimer, timeSpent, type HomeTask, type HomeTaskPriority } from "@shared/home-tasks";
 
 const KEY = ["/api/home-tasks"];
 type TaskWrite = Omit<HomeTask, "createdAt"> & { createdAt?: string };
@@ -48,7 +50,10 @@ export function useTaskActions() {
   return {
     toggle: (task: HomeTask) => task.completedAt
       ? run(() => saveTask({ ...task, completedAt: null }))
-      : run(() => saveTask({ ...task, completedAt: new Date().toISOString() }), "doneToast", task),
+      // Done stops the timer; reopening keeps the recorded time and can resume.
+      : run(() => saveTask({ ...task, ...stopTimer(task), completedAt: new Date().toISOString() }), "doneToast", task),
+    start: (task: HomeTask) => run(() => saveTask({ ...task, ...startTimer(task) })),
+    pause: (task: HomeTask) => run(() => saveTask({ ...task, ...stopTimer(task) })),
     moveTomorrow: (task: HomeTask) => run(() => saveTask({ ...task, dueDate: nextDay(localDate()) }), "movedToast", task),
     remove: (task: HomeTask) => run(() => deleteTask(task.id), "deletedToast", task),
   };
@@ -65,6 +70,12 @@ export function TaskRow({ task, onOpen }: { task: HomeTask; onOpen: (task: HomeT
   const tx = useHomeTaskText();
   const actions = useTaskActions();
   const done = Boolean(task.completedAt);
+  const running = Boolean(task.timerStartedAt);
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => { if (!running) return; const timer = setInterval(tick, 1000); return () => clearInterval(timer); }, [running]);
+  const spent = timeSpent(task);
+  const [musicOpen, setMusicOpen] = useState(false);
+  const timerLabel = running ? "pause" : spent === null ? "start" : "resume";
   return <li className="flex items-center gap-2 border-b hairline py-1" data-testid="home-task" data-task-name={task.name}>
     <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
       <input type="checkbox" className="h-5 w-5 accent-primary" checked={done} onChange={() => void actions.toggle(task)}
@@ -76,7 +87,20 @@ export function TaskRow({ task, onOpen }: { task: HomeTask; onOpen: (task: HomeT
         {task.dueDate && <span data-testid="home-task-due">{tx("due", { date: showDate(task.dueDate, lang) })}</span>}
         {task.priority === "high" && <span className="tag" data-testid="home-task-high">{tx("high")}</span>}
       </span>}
+      {done && spent !== null && <span className="mt-0.5 block text-sm text-muted-foreground" data-testid="home-task-spent">{tx("spent", { time: formatSpent(spent) })}</span>}
     </button>
+    {!done && <>
+      <button type="button" onClick={() => void (running ? actions.pause(task) : actions.start(task))} aria-label={tx(`${timerLabel}For` as HomeTaskCopyKey, { name: task.name })}
+        className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border hairline px-3 text-sm tabular-nums ${focus}`} data-testid="home-task-timer" data-state={timerLabel}>
+        {running ? <Pause className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
+        <span aria-hidden={spent !== null}>{spent === null ? tx("start") : formatSpent(spent)}</span>
+      </button>
+      <button type="button" onClick={() => { const link = loadSettings().musicLink; if (link) window.open(link, "_blank", "noopener"); else setMusicOpen(true); }}
+        className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/5 ${focus}`}
+        aria-label={tx("music")} data-testid="home-task-music">
+        <Music className="h-5 w-5" aria-hidden="true" />
+      </button>
+    </>}
     {task.image && <img src={task.image} alt={tx("photo")} className="h-10 w-10 shrink-0 rounded-md object-cover" data-testid="home-task-thumbnail" />}
     <DropdownMenu dir={dir}>
       <DropdownMenuTrigger asChild>
@@ -88,10 +112,44 @@ export function TaskRow({ task, onOpen }: { task: HomeTask; onOpen: (task: HomeT
       <DropdownMenuContent align="end">
         <DropdownMenuItem className="min-h-11" onSelect={() => onOpen(task)} data-testid="home-task-edit">{tx("edit")}</DropdownMenuItem>
         {!done && <DropdownMenuItem className="min-h-11" onSelect={() => void actions.moveTomorrow(task)} data-testid="home-task-tomorrow">{tx("moveTomorrow")}</DropdownMenuItem>}
+        {!done && <DropdownMenuItem className="min-h-11" onSelect={() => setMusicOpen(true)} data-testid="home-task-music-change">{tx("changeMusic")}</DropdownMenuItem>}
         <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => void actions.remove(task)} data-testid="home-task-delete">{tx("delete")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <MusicDialog open={musicOpen} onClose={() => setMusicOpen(false)} />
   </li>;
+}
+
+const MUSIC = { spotify: "https://open.spotify.com/", appleMusic: "https://music.apple.com/" } as const;
+/** First use of Music (or "Change music app"): pick a provider or paste a link; saved in Basic Settings, then opened. */
+function MusicDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { dir } = useI18n();
+  const tx = useHomeTaskText();
+  const [link, setLink] = useState("");
+  const [error, setError] = useState(false);
+  const choose = (url: string | null) => {
+    if (!url) return setError(true);
+    try { updateSettings(s => ({ ...s, musicLink: url })); } catch { /* still open it; it is asked again next time */ }
+    window.open(url, "_blank", "noopener");
+    onClose();
+  };
+  return <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
+    <DialogContent dir={dir} aria-describedby={undefined} data-testid="music-dialog">
+      <DialogTitle>{tx("musicTitle")}</DialogTitle>
+      <p className="text-sm text-muted-foreground">{tx("musicIntro")}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-secondary" onClick={() => choose(MUSIC.spotify)} data-testid="music-spotify">{tx("spotify")}</button>
+        <button type="button" className="btn btn-secondary" onClick={() => choose(MUSIC.appleMusic)} data-testid="music-apple">{tx("appleMusic")}</button>
+      </div>
+      <form className="space-y-2" noValidate onSubmit={event => { event.preventDefault(); choose(musicLink(link)); }}>
+        <label htmlFor="music-link" className="text-sm font-medium">{tx("otherMusic")} · {tx("musicLink")}</label>
+        <input id="music-link" type="url" inputMode="url" value={link} onChange={event => { setLink(event.target.value); setError(false); }}
+          placeholder="https://" className="min-h-11 w-full rounded-md border hairline bg-background px-3" data-testid="music-link" />
+        {error && <p role="alert" className="text-sm font-medium text-destructive">{tx("musicLinkInvalid")}</p>}
+        <button type="submit" className="btn btn-primary" data-testid="music-open">{tx("openMusic")}</button>
+      </form>
+    </DialogContent>
+  </Dialog>;
 }
 
 /** Add (task = "new") or view and edit one task. On a failed save the dialog stays open with everything typed. */
@@ -104,6 +162,7 @@ export function TaskDialog({ task, onClose }: { task: HomeTask | "new" | null; o
 function TaskForm({ task, onDone }: { task?: HomeTask; onDone: () => void }) {
   const { lang, dir } = useI18n();
   const tx = useHomeTaskText();
+  const [path] = useLocation();
   const id = useRef(task?.id ?? crypto.randomUUID()); // stable, so a retry after a lost response cannot create a second task
   const [name, setName] = useState(task?.name ?? "");
   const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
@@ -135,8 +194,8 @@ function TaskForm({ task, onDone }: { task?: HomeTask; onDone: () => void }) {
       if (!name.trim()) { setError(tx("nameRequired")); return; }
       setBusy(true); setError("");
       try {
-        await saveTask({ id: id.current, name: name.trim(), dueDate: dueDate || null, priority, image,
-          completedAt: task?.completedAt ?? null, ...(task ? { createdAt: task.createdAt } : {}) });
+        await saveTask({ ...(task ?? { completedAt: null, origin: path === "/" ? "home" as const : "home-tasks" as const, timerStartedAt: null, timeSpentSeconds: null }),
+          id: id.current, name: name.trim(), dueDate: dueDate || null, priority, image });
         onDone();
       } catch (failure) {
         setError(tx(String(failure).includes("409") ? "fullError" : "saveError"));

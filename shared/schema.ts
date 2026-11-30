@@ -282,6 +282,11 @@ export const homeTasks = pgTable("home_tasks", {
   image: text("image"),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  /** Where the task was created ("home", "home-tasks"); null for tasks saved before 2026-11-29. Never changed after. */
+  origin: varchar("origin", { length: 16 }),
+  /** The optional timer: running since (null = not running) and seconds of finished intervals (null = never started). */
+  timerStartedAt: timestamp("timer_started_at", { withTimezone: true }),
+  timeSpentSeconds: integer("time_spent_seconds"),
 }, table => [
   index("home_tasks_owner").on(table.ownerId),
   check("home_tasks_name", sql`length(${table.name}) BETWEEN 1 AND 120`),

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { BookOpen, CalendarDays, Home, ListChecks, Menu, Settings, ShoppingBasket, Sparkles } from "lucide-react";
+import { BookOpen, CalendarDays, Home, ListChecks, Menu, Settings, ShoppingBasket, Sparkles, UserRound } from "lucide-react";
 import { LANGUAGES, useI18n } from "@/lib/i18n";
 import { MobileNavSheet } from "@/components/layout/mobile-nav-sheet";
 import { useQuery } from "@tanstack/react-query";
@@ -84,7 +84,14 @@ export function AppNav() {
   const [menuOpen, setMenuOpen] = useState(false);
   const active = activeSection(path, search);
   const me = useQuery<Me>({ queryKey: ["/api/auth/me"] }).data;
-  const settingsIcon = me?.email ? <AccountAvatar me={me} /> : <Settings className="h-4 w-4" aria-hidden="true" />;
+  const settingsIcon = <Settings className="h-4 w-4" aria-hidden="true" />;
+  // Profile: one tap to the account (name, photo, Sign out) on Settings, at every width (2026-11-29).
+  const profile = (
+    <Link href="/settings" aria-label={t("nav.profile")} data-testid="app-nav-profile"
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-full hover:bg-foreground/5 ${focus}`}>
+      {me?.email ? <AccountAvatar me={me} className="h-8 w-8 text-sm" /> : <UserRound className="h-5 w-5 text-muted-foreground" aria-hidden="true" />}
+    </Link>
+  );
   const current = (id: string) => (active === id ? ("page" as const) : undefined);
 
   return (
@@ -112,8 +119,10 @@ export function AppNav() {
               {settingsIcon}{t("nav.settings")}
             </Link>
             <LanguageSelector />
+            {profile}
           </div>
-          <div className="ms-auto sm:hidden">
+          <div className="ms-auto flex items-center gap-1 sm:hidden">
+            {profile}
             <MobileNavSheet title={t("nav.menu")} open={menuOpen} onOpenChange={setMenuOpen}
               trigger={
                 <button type="button" className={`inline-flex min-h-11 items-center gap-2 rounded-full border hairline px-4 text-sm ${focus}`}

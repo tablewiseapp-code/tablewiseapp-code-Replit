@@ -13,7 +13,8 @@ import { cookingStyles, householdCounts, householdServings, loadSettings, servin
 import { addBatch, maxDishes, mealSlots, newBatchId, readPlan, setServes, writePlan, type MealSlot } from "@/lib/meal-plan";
 import { calendarDate } from "@/lib/week-plan";
 import { selectableDevices } from "@/lib/device-requirements";
-import { generateMeals, generatorSettings, generatorTimes, type GeneratorInput, type NoMatch } from "@/lib/meal-generator";
+import { generateMeals, generatorSettings, type GeneratorInput, type NoMatch } from "@/lib/meal-generator";
+import { TimePicker } from "@/components/time-picker";
 import { total } from "@/lib/preference-engine";
 import { toPlannerRecipes, type PlannerRecipe } from "@/lib/planner-recipes";
 import { baseServings, scaleIngredient, servingFactor } from "@/lib/ingredient-scale";
@@ -46,7 +47,7 @@ function GeneratorSheet({ target, catalog, onAdded, onClose }: { target: MealTar
   const h = (key: Parameters<typeof householdText>[1], values?: Record<string, string | number>) => householdText(lang, key, values);
 
   const [settings] = useState(loadSettings);
-  const [input, setInput] = useState<GeneratorInput>(() => ({ meal: target.meal, day, query: "", maxMinutes: null, style: "quick",
+  const [input, setInput] = useState<GeneratorInput>(() => ({ meal: target.meal, day, query: "", time: { mode: "ready", max: null }, style: settings.setup.style,
     servings: householdServings(settings), diets: [...settings.dietary.diets], devices: settings.kitchen.devices && [...settings.kitchen.devices] }));
   const meal = input.meal;
   const mealName = t(`meals.${meal.toLowerCase()}`);
@@ -126,13 +127,7 @@ function GeneratorSheet({ target, catalog, onAdded, onClose }: { target: MealTar
             placeholder={text(`ph_${meal}`)} onChange={e => set({ query: e.target.value })} onKeyDown={e => { if (e.key === "Enter") generate(); }}
             className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-base" data-testid="meal-generator-query" />
         </div>
-        <fieldset className="grid gap-2">
-          <legend className="mb-2 text-sm font-medium">{text("genTime")}</legend>
-          <div className="flex flex-wrap gap-2">
-            {generatorTimes.map(n => <button key={n ?? "any"} type="button" className={pill} aria-pressed={input.maxMinutes === n}
-              onClick={() => set({ maxMinutes: n })} data-testid={`meal-generator-time-${n ?? "any"}`}>{n ? text("genUpTo", { n }) : text("genAny")}</button>)}
-          </div>
-        </fieldset>
+        <TimePicker value={input.time} onChange={time => set({ time })} testid="meal-generator-time" />
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-sm font-medium">{text("genStyle")}</legend>
           <div className="flex flex-wrap gap-2">
@@ -182,7 +177,7 @@ function GeneratorSheet({ target, catalog, onAdded, onClose }: { target: MealTar
           <article className="grid gap-3" data-testid="meal-generator-recipe" data-recipe-id={recipe.id}>
             <div>
               <p className="mb-2 text-xs font-medium text-muted-foreground">{text("genSuggested")}</p>
-              <RecipeCard recipe={recipe} servings={input.servings ? String(input.servings) : null} ids={{ view: "meal-generator-view" }}>
+              <RecipeCard recipe={recipe} times={input.time.mode} servings={input.servings ? String(input.servings) : null} ids={{ view: "meal-generator-view" }}>
                 <RecipeCreditLine recipe={recipe} />
               </RecipeCard>
             </div>

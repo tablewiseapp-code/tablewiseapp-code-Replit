@@ -15,7 +15,7 @@ import * as schema from "../shared/schema";
 import { dinnerCatalog } from "../server/seeds/dinner-catalog";
 
 const token = randomBytes(32).toString("hex"); // Synthetic test credential, never printed.
-const sample = { title: "Test dinner", ingredients: ["1 cup rice"], steps: ["Cook the rice."] };
+const sample = { title: "Test dinner", ingredients: ["1 cup rice"], steps: ["Cook the rice."], prepTime: 5 };
 const stored = (id: string): Recipe => ({
   ...sample, id, image: null, sourceUrl: null, cookTime: null, servings: null, tags: null,
   createdAt: new Date(), updatedAt: new Date(),
