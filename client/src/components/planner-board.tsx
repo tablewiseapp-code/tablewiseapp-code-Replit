@@ -2,13 +2,13 @@
 // is cooked; its card shows how much to make and the dates it serves. Every action is a visible, labelled button.
 import { useRef, useState } from "react";
 import { Link } from "wouter";
-import { ArrowLeftRight, ChevronDown, Minus, MoveDown, MoveUp, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, Minus, MoveDown, MoveUp, PenLine, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
-import { addBatch, cookedOn, moveConflicts, moveCookingDay, moveToMeal, removeBatch, restoreBatch, servingDateChoices, setServes, swapBatch, type Batch, type PlanState, type Serve } from "@/lib/meal-plan";
-import { batchTotal, batchYield, dateRuns, halfServings, mealOf, mealSlots, serveAmount, shiftDate, weekdayOf, type HouseholdCounts, type MealSlot } from "@shared/cooking-plan";
+import { addBatch, addNamedBatch, cookedOn, moveConflicts, moveCookingDay, moveToMeal, removeBatch, restoreBatch, servingDateChoices, setServes, swapBatch, type Batch, type PlanState, type Serve } from "@/lib/meal-plan";
+import { batchTotal, batchYield, dateRuns, halfServings, isNamed, mealOf, mealSlots, serveAmount, shiftDate, weekdayOf, type HouseholdCounts, type MealSlot } from "@shared/cooking-plan";
 import { baseServings } from "@/lib/ingredient-scale";
 import { recipeNameMatches } from "@/lib/planner-filters";
 import { usePlannerCopy } from "@/lib/planner-copy";
@@ -90,6 +90,9 @@ export function useDateText(lang: string) {
     } };
 }
 const yieldOf = (batch: Batch, recipe: PlannerRecipe | undefined) => batchYield(batch, baseServings(recipe?.servings));
+/** A dish's name: its recipe's title, or the name it was added with. */
+const dishTitle = (batch: Batch, recipes: Map<string, PlannerRecipe>) => recipes.get(batch.recipeId)?.title ?? batch.name ?? "";
+const shown = (batch: Batch, recipes: Map<string, PlannerRecipe>) => recipes.has(batch.recipeId) || isNamed(batch);
 
 /** `stacked`: a day with three or more dishes shows them as cards with the photo on top (product owner, 2026-11-21). */
 function DishCard({ batch, props, onOpen, stacked }: { batch: Batch; props: Props; onOpen: (modal: Modal) => void; stacked: boolean }) {
@@ -100,18 +103,14 @@ function DishCard({ batch, props, onOpen, stacked }: { batch: Batch; props: Prop
   const dates = useDateText(lang);
   // Recipes "Try another" already showed on this dish, so repeated taps move on instead of going back and forth.
   const tried = useRef(new Set<string>());
+  const removeDish = useRemoveDish(props);
   const recipe = recipes.get(batch.recipeId);
-  if (!recipe) return null;
+  if (!recipe) return isNamed(batch) ? <NamedDishCard batch={batch} props={props} onOpen={onOpen} /> : null;
   const recipeYield = yieldOf(batch, recipe);
   const total = batchTotal(batch, baseServings(recipe.servings));
   const minutes = recipeStageMinutes(recipe, "total");
   const covered = dates.covered(batch.cookDate, batch.serves.map(s => s.date));
-  const remove = () => {
-    const index = plan.batches.findIndex(b => b.id === batch.id);
-    if (!commit(p => removeBatch(p, batch.id))) return;
-    toastApi.toast({ title: t("removed", { title: recipe.title }), action: <ToastAction altText={t("undo")} data-testid="undo-remove-dish"
-      onClick={() => commit(p => restoreBatch(p, batch, index))}>{t("undo")}</ToastAction> });
-  };
+  const remove = () => removeDish(batch, recipe.title);
   // One tap: the next eligible recipe for that weekday and meal not already in the Week; dates and portions stay (as Swap).
   const tryAnother = () => {
     tried.current.add(recipe.id);
@@ -187,6 +186,54 @@ function DishCard({ batch, props, onOpen, stacked }: { batch: Batch; props: Prop
   );
 }
 
+/** Remove dish with Undo, the same for every dish card. */
+function useRemoveDish(props: Props) {
+  const t = usePlannerCopy();
+  const toastApi = useToast();
+  return (batch: Batch, title: string) => {
+    const index = props.plan.batches.findIndex(b => b.id === batch.id);
+    if (!props.commit(p => removeBatch(p, batch.id))) return;
+    toastApi.toast({ title: t("removed", { title }), action: <ToastAction altText={t("undo")} data-testid="undo-remove-dish"
+      onClick={() => props.commit(p => restoreBatch(p, batch, index))}>{t("undo")}</ToastAction> });
+  };
+}
+
+/** A dish added by name, with no recipe yet (2026-11-29): Choose a recipe (the picker) or Write the recipe (Import, with
+ * the name filled in; saving puts the new recipe on this dish). Servings and Remove work as on any dish. */
+function NamedDishCard({ batch, props, onOpen }: { batch: Batch; props: Props; onOpen: (modal: Modal) => void }) {
+  const t = usePlannerCopy();
+  const dates = useDateText(props.lang);
+  const remove = useRemoveDish(props);
+  const name = batch.name ?? "";
+  const total = batchTotal(batch, null);
+  const covered = dates.covered(batch.cookDate, batch.serves.map(s => s.date));
+  const write = `/import?${new URLSearchParams({ name, dish: batch.id, week: props.week })}`;
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border border-dashed border-border bg-white p-3" data-testid={`dish-${batch.id}`} data-named="" data-meal={mealOf(batch)}
+      role="group" aria-label={t("dishActions", { title: name, date: dates.long(batch.cookDate) })}>
+      <p className="break-words text-base font-semibold" data-testid={`dish-name-${batch.id}`}>{name}</p>
+      <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
+        <span>{t("noRecipeYet")}</span>
+        <span aria-hidden="true">·</span>
+        <button type="button" onClick={() => onOpen({ kind: "servings", batch })} aria-label={t("editServingsFor", { title: name })}
+          className={`-my-2 inline-flex min-h-11 items-center rounded px-1 font-medium text-primary underline decoration-dotted underline-offset-4 hover:bg-accent ${focus}`}
+          data-testid={`edit-servings-${batch.id}`}>{total === 0 ? t("yieldNeeded") : t("servings", { count: dates.number(total) })}</button>
+        {covered && <span>· {t("forDates", { dates: covered })}</span>}
+      </p>
+      <div className="-ms-2 flex flex-wrap items-center gap-1">
+        <button type="button" className={text} onClick={() => onOpen({ kind: "swap", batch })} aria-label={t("chooseRecipeFor", { title: name })}
+          data-testid={`choose-recipe-${batch.id}`}><ArrowLeftRight className="me-1.5 h-4 w-4" aria-hidden="true" />{t("chooseRecipe")}</button>
+        <Link href={write} className={text} aria-label={t("writeRecipeFor", { title: name })} data-testid={`write-recipe-${batch.id}`}>
+          <PenLine className="me-1.5 h-4 w-4" aria-hidden="true" />{t("writeRecipe")}</Link>
+        <button type="button" className={`inline-flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-destructive ${focus}`}
+          onClick={() => remove(batch, name)} aria-label={t("removeDishFor", { title: name })} title={t("removeDish")} data-testid={`remove-${batch.id}`}>
+          <Trash2 className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function PlannerBoard(props: Props) {
   const { plan, week, today, lang, recipes, commit, options, onPicked, household, cookingDays, meals } = props;
   const t = usePlannerCopy();
@@ -210,7 +257,7 @@ export function PlannerBoard(props: Props) {
       <div className="divide-y divide-border border-y border-border" data-testid="week-calendar">
         {days.map(date => {
           // Dishes cooked this day, breakfast → lunch → dinner; two dinners keep the order they were added.
-          const dishes = cookedOn(plan, date).filter(b => recipes.has(b.recipeId))
+          const dishes = cookedOn(plan, date).filter(b => shown(b, recipes))
             .sort((a, b) => mealSlots.indexOf(mealOf(a)) - mealSlots.indexOf(mealOf(b)));
           const isToday = date === today;
           const open = isOpen(date);
@@ -244,7 +291,7 @@ export function PlannerBoard(props: Props) {
                       {isToday && <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-white">{t("today")}</span>}
                       {/* Folded: the day's dishes on one line, cut short when long. */}
                       {!open && <span className="min-w-0 truncate text-sm font-normal text-muted-foreground" data-testid={`day-summary-${date}`}>
-                        {dishes.map(b => recipes.get(b.recipeId)!.title).join(" · ")}</span>}
+                        {dishes.map(b => dishTitle(b, recipes)).join(" · ")}</span>}
                     </button>
                   ) : <>{dates.long(date)}{isToday && <span className="ms-2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-white">{t("today")}</span>}</>}
                 </h2>
@@ -289,6 +336,12 @@ export function PlannerBoard(props: Props) {
         <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto" data-testid="planner-dialog">
           {modal?.kind === "add" && (
             <PickForm title={t("addMealTitle", { meal: mealName(modal.meal), date: dates.long(modal.date) })} options={options(modal.date, modal.meal)} currentId={null} onClose={close}
+              onAddName={name => {
+                if (!commit(p => addNamedBatch(p, name, modal.date, household, modal.meal))) return;
+                show(modal.date);
+                toast({ title: t("added", { title: name, date: dates.short(modal.date) }) });
+                close();
+              }}
               onPick={recipe => {
                 if (!commit(p => addBatch(p, recipe.id, modal.date, household, undefined, modal.meal))) return;
                 show(modal.date);
@@ -298,7 +351,7 @@ export function PlannerBoard(props: Props) {
               }} />
           )}
           {modal?.kind === "swap" && (
-            <PickForm title={t("swapTitle", { title: recipes.get(modal.batch.recipeId)?.title ?? "" })} options={options(modal.batch.cookDate, mealOf(modal.batch), modal.batch.id)}
+            <PickForm title={t(isNamed(modal.batch) ? "chooseRecipeFor" : "swapTitle", { title: dishTitle(modal.batch, recipes) })} options={options(modal.batch.cookDate, mealOf(modal.batch), modal.batch.id)}
               currentId={modal.batch.recipeId} onClose={close}
               onPick={recipe => {
                 if (!commit(p => swapBatch(p, modal.batch.id, recipe.id))) return;
@@ -326,12 +379,16 @@ export function PlannerBoard(props: Props) {
 }
 
 /** The recipe picker for a day: eligible recipes, best first, with a name search. Cancel changes nothing. */
-function PickForm({ title, currentId, options, onPick, onClose }: {
+/** `onAddName` (+ Add only): a typed name that is not a recipe title can be added as a dish with no recipe yet. */
+function PickForm({ title, currentId, options, onPick, onClose, onAddName }: {
   title: string; currentId: string | null; options: PlannerRecipe[]; onPick: (recipe: PlannerRecipe) => void; onClose: () => void;
+  onAddName?: (name: string) => void;
 }) {
   const t = usePlannerCopy();
   const [query, setQuery] = useState("");
-  const shown = options.filter(r => r.id !== currentId && (!query.trim() || recipeNameMatches(r.title, query.trim())));
+  const typed = query.trim();
+  const shown = options.filter(r => r.id !== currentId && (!typed || recipeNameMatches(r.title, typed)));
+  const exact = shown.some(r => r.title.trim().toLocaleLowerCase() === typed.toLocaleLowerCase());
   return (
     <>
       <DialogHeader>
@@ -343,6 +400,8 @@ function PickForm({ title, currentId, options, onPick, onClose }: {
         <input type="search" value={query} onChange={e => setQuery(e.target.value)} aria-label={t("search")} placeholder={t("search")} maxLength={120}
           className="min-h-11 w-full rounded-full border border-border bg-white ps-9 pe-3 text-base" data-testid="pick-search" />
       </div>
+      {onAddName && typed && !exact && <button type="button" className={`${primary} w-full justify-start`} onClick={() => onAddName(typed)} data-testid="pick-add-name">
+        <Plus className="me-1.5 h-4 w-4 shrink-0" aria-hidden="true" /><span className="min-w-0 truncate">{t("addName", { name: typed })}</span></button>}
       <ul className="max-h-[50vh] space-y-2 overflow-y-auto" data-testid="pick-list">
         {shown.length === 0 && <li className="text-sm text-muted-foreground">{t("noOptions")}</li>}
         {shown.map(recipe => (
@@ -396,7 +455,9 @@ function ServingsForm({ batch, recipe, week, lang, household, onSubmit, onClose 
   const amountOf = (row: Row) => row.mode === "counts" ? row.adults + row.kids * 0.5 : Number(row.amount) > 0 ? halfServings(Number(row.amount)) : 0;
   const selected = Object.entries(rows).filter(([, row]) => row.on).sort(([a], [b]) => a.localeCompare(b));
   const total = selected.reduce((sum, [, row]) => sum + amountOf(row), 0);
-  const error = !known && !recipeYield ? t("errYield") : !selected.length ? t("errNoDates") : !(total > 0) || selected.some(([, r]) => r.mode === "amount" && !(amountOf(r) > 0)) ? t("errTotal") : null;
+  // A dish with no recipe yet has no yield to ask for; its servings are only what it is planned for.
+  const named = isNamed(batch);
+  const error = !named && !known && !recipeYield ? t("errYield") : !selected.length ? t("errNoDates") : !(total > 0) || selected.some(([, r]) => r.mode === "amount" && !(amountOf(r) > 0)) ? t("errTotal") : null;
   const save = () => {
     if (error) return;
     const serves: Serve[] = selected.map(([date, row]) => row.mode === "counts" ? { date, adults: row.adults, kids: row.kids } : { date, servings: amountOf(row) });
@@ -405,10 +466,10 @@ function ServingsForm({ batch, recipe, week, lang, household, onSubmit, onClose 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{t("servingsTitle", { title: recipe?.title ?? "" })}</DialogTitle>
+        <DialogTitle>{t("servingsTitle", { title: recipe?.title ?? batch.name ?? "" })}</DialogTitle>
         <DialogDescription className="sr-only">{t("servingDates")}</DialogDescription>
       </DialogHeader>
-      {!known && <label className="grid gap-1 text-sm">
+      {!known && !named && <label className="grid gap-1 text-sm">
         <span>{t("yieldAsk")}</span>
         <input type="number" inputMode="decimal" min={0.5} step={0.5} value={yieldText} onChange={e => setYieldText(e.target.value)} aria-label={t("yieldLabel")}
           className="min-h-11 w-28 rounded-lg border border-border bg-white px-3 text-base" data-testid="servings-yield" />
@@ -501,9 +562,9 @@ function MoveForm({ plan, from, days, recipes, lang, onSubmit, onClose, problem:
         {conflicts.map(c => {
           const batch = plan.batches.find(b => b.id === c.batchId)!;
           const key = `${c.batchId}:${c.date}`;
-          return <div key={key} role="group" aria-label={t("conflictRow", { title: recipes.get(batch.recipeId)?.title ?? "", date: dates.short(c.date), count: "" })}
+          return <div key={key} role="group" aria-label={t("conflictRow", { title: dishTitle(batch, recipes), date: dates.short(c.date), count: "" })}
             className="rounded-lg bg-foreground/5 p-2" data-testid={`conflict-${key}`}>
-            <p className="text-sm font-medium">{t("conflictRow", { title: recipes.get(batch.recipeId)?.title ?? "", date: dates.long(c.date),
+            <p className="text-sm font-medium">{t("conflictRow", { title: dishTitle(batch, recipes), date: dates.long(c.date),
               count: dates.number(amount(batch, batch.serves.find(s => s.date === c.date)!)) })}</p>
             <div className="mt-1 flex flex-wrap gap-1.5">
               <button type="button" aria-pressed={resolve[key] === "move"} className={choice(resolve[key] === "move")} data-testid={`conflict-move-${key}`}

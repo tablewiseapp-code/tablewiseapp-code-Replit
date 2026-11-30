@@ -154,16 +154,16 @@ export function CookingMode({ recipeId, title, steps, analysis, servings, scaled
         <div className="mx-auto max-w-3xl">
           {zen ? (
             <div className="space-y-6 py-4" data-testid="cooking-zen-step">
-              {/* The step first, its ingredients below (product owner, 2026-11-23). */}
-              <p className="break-words text-2xl leading-relaxed sm:text-3xl" data-testid="cooking-current-text">{currentText}</p>
-              <StepTiming duration={duration ?? undefined} />
-              {timerControl(step, steps[step], true)}
+              {/* The step's ingredients first, then the step, its time and timer (product owner, 2026-11-29; below since 2026-11-23). */}
               {stepList ? stepList.length > 0 && (
                 <section aria-label={t("stepIngredients")} data-testid="cooking-step-ingredients">
                   <ul className="text-lg">{checkedLast(stepList.map((text, i) => ({ text, i })), r => stepDone.has(`${step}:${r.i}`)).map(({ text, i }) =>
                     tickRow(text, stepDone.has(`${step}:${i}`), () => toggleStepDone(`${step}:${i}`), `cooking-step-ingredient-${i}`, i))}</ul>
                 </section>
               ) : scaledIngredients.length > 0 && allIngredients("cooking-view-recipe-ingredients", t("viewRecipeIngredients"), true)}
+              <p className="break-words text-2xl leading-relaxed sm:text-3xl" data-testid="cooking-current-text">{currentText}</p>
+              <StepTiming duration={duration ?? undefined} />
+              {timerControl(step, steps[step], true)}
             </div>
           ) : (
             <>

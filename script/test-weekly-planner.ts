@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { addBatch, emptyPlan, moveCookingDay, removeBatch, setServes, swapBatch } from "../client/src/lib/meal-plan";
+import { addBatch, addNamedBatch, emptyPlan, moveCookingDay, removeBatch, setServes, swapBatch } from "../client/src/lib/meal-plan";
+import { weekPlanInput } from "../server/request-schemas";
 
 // Cooking-plan edits are pure (the full rules are in test-week-suggestions.ts).
 const plan = addBatch(emptyPlan("2026-11-16"), "a", "2026-11-17", { adults: 2, kids: 0 }, "x");
@@ -66,5 +67,17 @@ assert.equal(addBatch(emptyPlan(), "a", "2026-11-17", null, "y").batches[0].serv
   const at = (h: number, m = 0) => new Date(2026, 10, 20, h, m);
   assert.deepEqual([at(7), at(10, 59), at(11), at(12, 30), at(15, 59), at(16), at(23)].map(currentMeal),
     ["Breakfast", "Breakfast", "Lunch", "Lunch", "Lunch", "Dinner", "Dinner"]);
+}
+{
+  // A dish added by name has no recipe yet; Choose a recipe (swap) gives it one and drops the name.
+  const named = addNamedBatch(emptyPlan(), "  Avocado toast ", "2026-11-23", { adults: 2, kids: 0 }, "Breakfast", "n1");
+  assert.deepEqual(named.batches[0], { id: "n1", recipeId: "", name: "Avocado toast", cookDate: "2026-11-23", serves: named.batches[0].serves, meal: "Breakfast" });
+  assert.equal(addNamedBatch(emptyPlan(), "  ", "2026-11-23", null, "Lunch").batches.length, 0, "a blank name adds nothing");
+  const filled = swapBatch(named, "n1", "r1").batches[0];
+  assert.equal(filled.recipeId, "r1"); assert.equal("name" in filled, false);
+  const body = (batch: object) => weekPlanInput.safeParse({ weekStart: "2026-11-23", proposed: true, selectedIds: [], batches: [batch], approved: null }).success;
+  assert.equal(body(named.batches[0]), true, "the server accepts a dish by name");
+  assert.equal(body({ ...named.batches[0], name: undefined }), false, "no recipe and no name is refused");
+  assert.equal(body({ ...named.batches[0], recipeId: "r1" }), false, "a recipe and a name together is refused");
 }
 console.log("weekly planner checks passed");

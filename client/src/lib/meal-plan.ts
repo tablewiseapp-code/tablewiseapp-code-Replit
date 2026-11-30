@@ -50,12 +50,14 @@ const copyWeek = () => readPlan().weekStart ?? currentWeek(); // a tab left open
 const synced = () => body(copyWeek(), readPlan());
 const lastQueued = new Map<string, string>();
 let queue = Promise.resolve();
+/** Queues the save; the promise settles once it and every earlier save have run. */
 function put(week: string, text: string) {
-  if (lastQueued.get(week) === text) return;
+  if (lastQueued.get(week) === text) return queue;
   lastQueued.set(week, text);
   queue = queue.then(() => fetch("/api/week-plan", { method: "PUT", headers: { "Content-Type": "application/json" }, body: text, keepalive: true }))
     .then(r => { if (!r.ok) throw new Error(); })
     .catch(() => { if (lastQueued.get(week) === text) lastQueued.delete(week); }); // retried on the next change
+  return queue;
 }
 /** Sends the browser copy (the current week) to the server when it changed. Requests go one at a time, in order. */
 export function pushWeekPlan() { put(copyWeek(), synced()); }
@@ -109,6 +111,11 @@ export function addBatch(plan: PlanState, recipeId: string, cookDate: string, ho
   if (plan.batches.length >= maxDishes) return plan;
   return { ...plan, batches: [...plan.batches, { id, recipeId, cookDate, serves: [defaultServe(cookDate, household)], ...(meal ? { meal } : {}) }] };
 }
+/** A dish added by name, with no recipe yet (the picker's Add "…"); Choose a recipe or Write the recipe fills it later. */
+export function addNamedBatch(plan: PlanState, name: string, cookDate: string, household: HouseholdCounts | null, meal: MealSlot, id = newBatchId()): PlanState {
+  if (plan.batches.length >= maxDishes || !name.trim()) return plan;
+  return { ...plan, batches: [...plan.batches, { id, recipeId: "", name: name.trim().slice(0, 120), cookDate, serves: [defaultServe(cookDate, household)], meal }] };
+}
 /** The meal a single suggestion goes under: Dinner if planned, then Lunch, then Breakfast (Basic Settings → Meals to plan). */
 export const draftMeal = (planned: readonly MealSlot[]): MealSlot => (["Dinner", "Lunch", "Breakfast"] as const).find(m => planned.includes(m)) ?? "Dinner";
 /** Move to lunch / Move to dinner: the dish changes meal on the same cooking day, after the dishes already there. Recipe,
@@ -123,7 +130,7 @@ export function moveToMeal(plan: PlanState, id: string, meal: MealSlot): PlanSta
 export function swapBatch(plan: PlanState, id: string, recipeId: string): PlanState {
   const found = plan.batches.find(b => b.id === id);
   if (!found || found.recipeId === recipeId) return plan;
-  const { yield: _old, ...rest } = found;
+  const { yield: _old, name: _name, ...rest } = found;
   return { ...plan, batches: plan.batches.map(b => (b === found ? { ...rest, recipeId } : b)) };
 }
 /** Edit servings: the dish's serving dates and amounts (and a yield the recipe lacks). */

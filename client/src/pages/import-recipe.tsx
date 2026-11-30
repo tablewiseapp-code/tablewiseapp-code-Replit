@@ -2,6 +2,9 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { createRecipe } from "@/lib/storage";
+import { queryClient } from "@/lib/queryClient";
+import { fetchWeek, saveWeek, swapBatch } from "@/lib/meal-plan";
+import { isNamed } from "@shared/cooking-plan";
 import { askToSignIn, useAccountCopy, useGuest } from "@/lib/account-copy";
 import { useI18n, type Language } from "@/lib/i18n";
 import { PageContainer } from "@/components/layout/page-container";
@@ -130,7 +133,9 @@ function showErrorPopup(message: string): void {
 export default function ImportRecipe() {
   const [, setLocation] = useLocation();
   const { t, lang } = useI18n();
-  const [title, setTitle] = useState("");
+  // Write the recipe (the Week, 2026-11-29): ?name=&dish=&week= fills in the dish's name, and saving puts the recipe on it.
+  const [forDish] = useState(() => { const q = new URLSearchParams(window.location.search); return { name: q.get("name") ?? "", dish: q.get("dish"), week: q.get("week") }; });
+  const [title, setTitle] = useState(forDish.name.slice(0, 200));
   const [ingredients, setIngredients] = useState("");
   const [steps, setSteps] = useState("");
   const [image, setImage] = useState<string | null>(null);
@@ -428,6 +433,16 @@ export default function ImportRecipe() {
         image: image || null,
         sourceUrl: sourceUrl.trim() && isValidUrl(sourceUrl.trim()) ? sourceUrl.trim() : null,
       }, true);
+      if (forDish.dish && forDish.week) {
+        await queryClient.invalidateQueries({ queryKey: ["/api/recipes"] });
+        try {
+          const plan = await fetchWeek(forDish.week);
+          // Only while that dish is still there with no recipe; otherwise the recipe is saved and the Week is left as it is.
+          if (plan.batches.some(b => b.id === forDish.dish && isNamed(b))) await saveWeek(forDish.week, swapBatch(plan, forDish.dish, saved.id));
+        } catch (error) { console.error("Failed to put the recipe on the dish:", error); }
+        setLocation(`/meals?week=${forDish.week}`);
+        return;
+      }
       setLocation(`/recipe/${saved.id}`);
     } catch (error) {
       console.error("Failed to save recipe:", error);

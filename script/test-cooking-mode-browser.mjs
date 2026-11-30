@@ -156,7 +156,7 @@ try {
   assert.equal(await label(), `Step 1 of ${total}`);
   assert.equal(await ev(`${el("cooking-mode")}.dataset.zen`), "true");
   assert.deepEqual(await stepItems(), stepData[0], "step 1: its own ingredients and quantities (1 of 2 tbsp oil)");
-  assert.ok(await ev(`Boolean(${el("cooking-current-text")}.compareDocumentPosition(${el("cooking-step-ingredients")}) & Node.DOCUMENT_POSITION_FOLLOWING)`), "ingredients below the instruction");
+  assert.ok(await ev(`Boolean(${el("cooking-current-text")}.compareDocumentPosition(${el("cooking-step-ingredients")}) & Node.DOCUMENT_POSITION_PRECEDING)`), "ingredients above the instruction");
   assert.equal(await ev(`Boolean(${el("cooking-view-recipe-ingredients")})`), false, "no full-list link when step data exists");
   await click("cooking-next");
   assert.equal(await ev(`Boolean(${el("cooking-step-ingredients")}) || Boolean(${el("cooking-view-recipe-ingredients")})`), false, "step 2 uses none: section hidden");

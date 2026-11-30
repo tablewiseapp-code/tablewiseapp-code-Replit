@@ -106,10 +106,12 @@ const calendarDay = z.string().refine(isCalendarDate);
 const half = z.number().positive().max(100).refine(n => Number.isInteger(n * 2));
 const count = z.number().int().min(0).max(20);
 const batch = z.object({
-  id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), recipeId, cookDate: calendarDay,
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), recipeId: recipeId.or(z.literal("")), cookDate: calendarDay,
   serves: z.array(z.object({ date: calendarDay, adults: count.optional(), kids: count.optional(), servings: half.optional() }).strict()).min(1).max(14),
   yield: half.optional(), meal: z.enum(mealSlots).optional(),
-}).strict().refine(b => batchProblem(b) === null);
+  // A dish added by name has no recipe yet (recipeId ""); every other dish has a recipe and no name.
+  name: z.string().trim().min(1).max(120).optional(),
+}).strict().refine(b => batchProblem(b) === null).refine(b => (b.recipeId === "") === (b.name !== undefined));
 const batches = z.array(batch).max(42).refine(list => new Set(list.map(b => b.id)).size === list.length);
 // Cook with what I have (client/src/lib/on-hand.ts): proteins on hand, each with an optional amount and the grocery rows
 // the person confirmed it covers.

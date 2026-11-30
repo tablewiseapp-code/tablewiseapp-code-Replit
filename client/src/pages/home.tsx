@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { homeText } from "@/lib/home-copy";
 import { cookedOn, readPlan, removeBatch, servedFrom, writePlan, type Batch } from "@/lib/meal-plan";
 import { usePlannerCopy } from "@/lib/planner-copy";
-import { batchTotal, currentMeal, mealOf, mealSlots, type MealSlot } from "@shared/cooking-plan";
+import { batchTotal, currentMeal, isNamed, mealOf, mealSlots, type MealSlot } from "@shared/cooking-plan";
 import { baseServings } from "@/lib/ingredient-scale";
 import { calendarDate, currentWeek, plannerRecipeURL } from "@/lib/week-plan";
 import { MealGenerator, type MealAdded, type MealTarget } from "@/components/meal-generator";
@@ -92,8 +92,9 @@ export default function Home() {
   };
 
   const recipes = new Map((catalog.data ?? []).map(r => [r.id, r]));
-  const cooking = cookedOn(plan, today).filter(b => recipes.has(b.recipeId));
-  const eating = servedFrom(plan, today).filter(b => recipes.has(b.recipeId));
+  // A dish added by name (no recipe yet) shows by name only (2026-11-29).
+  const cooking = cookedOn(plan, today).filter(b => recipes.has(b.recipeId) || isNamed(b));
+  const eating = servedFrom(plan, today).filter(b => recipes.has(b.recipeId) || isNamed(b));
   const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
   const weekday = new Intl.DateTimeFormat(lang, { weekday: "short", timeZone: "UTC" });
   /** "35 min total · Make 4 servings" for a dish cooked today; "Cooked Sun" for one cooked earlier. */
@@ -162,7 +163,19 @@ export default function Home() {
                   const order = night ? -1 : mealSlots.indexOf(meal) - mealSlots.indexOf(currentMeal(now));
                   const dishes = list.length > 0 && <ul className={`mt-1 grid gap-3 ${order === 0 ? "max-w-xl" : ""}`}>
                     {list.map(([batch, cookedToday]) => {
-                      const recipe = recipes.get(batch.recipeId)!;
+                      const recipe = recipes.get(batch.recipeId);
+                      // No recipe yet: the name, "No recipe yet" and Choose a recipe on the Week (where Write the recipe is too).
+                      if (!recipe) return (
+                        <li key={batch.id} className="rounded-lg border border-dashed border-border bg-white p-3" data-testid={`home-named-${batch.id}`}>
+                          <p className="break-words text-base font-semibold">{batch.name}</p>
+                          <p className="text-sm text-muted-foreground">{p("noRecipeYet")}</p>
+                          <div className="flex flex-wrap gap-x-2">
+                            <Link href={`/meals?week=${currentWeek()}`} className="btn btn-text -ms-2" data-testid={`home-choose-${batch.id}`}>{p("chooseRecipe")}</Link>
+                            <button type="button" onClick={() => remove(batch, batch.name ?? "")} className="btn btn-text"
+                              data-testid={`home-remove-${batch.id}`}>{p("removeDish")}</button>
+                          </div>
+                        </li>
+                      );
                       const href = plannerRecipeURL(recipe.id, currentWeek(), batch.id);
                       const line = <span className="block text-xs text-muted-foreground" data-testid={`home-meal-meta-${recipe.id}`}>{meta(recipe, batch, cookedToday)}</span>;
                       return (
@@ -185,7 +198,8 @@ export default function Home() {
                         {/* Collapsed: each dish's name and nutrition, styled as on its recipe card; hidden once the cards are open. */}
                         {list.length > 0 && <div className="mt-1 grid gap-3 pb-2 text-xs text-muted-foreground group-open:hidden" data-testid={`home-slot-${meal.toLowerCase()}-summary`}>
                           {list.map(([batch]) => {
-                            const recipe = recipes.get(batch.recipeId)!;
+                            const recipe = recipes.get(batch.recipeId);
+                            if (!recipe) return <div key={batch.id} className="min-w-0 max-w-xl truncate text-base font-semibold leading-snug text-foreground">{batch.name}</div>;
                             const all = allNutrition.has(batch.id), id = `home-slot-summary-${batch.id}`;
                             const shown = recipeViewNutrients(recipe, recipeView);
                             return <div key={batch.id}>

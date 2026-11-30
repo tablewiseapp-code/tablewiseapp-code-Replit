@@ -9,8 +9,11 @@ export const mealSlots = ["Breakfast", "Lunch", "Dinner"] as const;
 export type MealSlot = typeof mealSlots[number];
 /** The meal of this time of day (Home's Today): Breakfast before 11:00, Lunch before 16:00, Dinner after. */
 export const currentMeal = (at: Date): MealSlot => at.getHours() < 11 ? "Breakfast" : at.getHours() < 16 ? "Lunch" : "Dinner";
-/** One planned dish: cooked once on `cookDate` for `meal`. `yield` is asked for when the recipe states none. */
-export type Batch = { id: string; recipeId: string; cookDate: string; serves: Serve[]; yield?: number; meal?: MealSlot };
+/** One planned dish: cooked once on `cookDate` for `meal`. `yield` is asked for when the recipe states none. A dish added
+ * by name with no recipe yet has `recipeId` "" and `name` (2026-11-29); it adds nothing to Groceries. */
+export type Batch = { id: string; recipeId: string; cookDate: string; serves: Serve[]; yield?: number; meal?: MealSlot; name?: string };
+/** A dish added by name, with no recipe yet. */
+export const isNamed = (batch: Batch) => !batch.recipeId;
 /** Dishes saved before meals (2026-11-20) and the draft's dishes are dinners. */
 export const mealOf = (batch: Batch): MealSlot => batch.meal ?? "Dinner";
 export type HouseholdCounts = { adults: number; kids: number };
