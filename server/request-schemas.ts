@@ -98,6 +98,7 @@ export const homeTaskInput = z.object({
   origin: z.enum(HOME_TASK_ORIGINS).nullable().default(null),
   timerStartedAt: z.string().datetime({ offset: true }).nullable().default(null),
   timeSpentSeconds: z.number().int().min(0).max(100 * 365 * 86400).nullable().default(null),
+  planItem: z.string().regex(/^\d{4}-\d{2}-\d{2}\/[A-Za-z0-9_-]{1,64}\/[^/\s]{1,160}\/\d{1,2}$/).max(240).nullable().default(null),
 }).strict();
 // The Week: the whole cooking plan in one PUT (docs/cooking-plan.md). `approved` is what Groceries use.
 /** A calendar week, named by its Monday ("2026-11-16"). */

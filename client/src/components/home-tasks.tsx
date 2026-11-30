@@ -11,6 +11,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { groceryPhoto } from "@/components/grocery-list/grocery-add-item";
 import { homeTaskText, type HomeTaskCopyKey } from "@/lib/home-tasks-copy";
 import { loadSettings, musicLink, updateSettings } from "@/lib/basic-settings";
+import { prepOf, stillToBuy } from "@/lib/recipe-prep";
+import { readGroceryPrefs } from "@/lib/grocery-progress";
 import { formatSpent, localDate, nextDay, startTimer, stopTimer, timeSpent, type HomeTask, type HomeTaskPriority } from "@shared/home-tasks";
 
 const KEY = ["/api/home-tasks"];
@@ -26,12 +28,12 @@ export function useHomeTasks() {
   return useQuery<HomeTask[]>({ queryKey: KEY });
 }
 
-async function saveTask({ id, ...body }: TaskWrite) {
+export async function saveTask({ id, ...body }: TaskWrite) {
   const saved: HomeTask = await (await apiRequest("PUT", `/api/home-tasks/${id}`, body)).json();
   queryClient.setQueryData<HomeTask[]>(KEY, (old = []) => [...old.filter(task => task.id !== id), saved]);
   return saved;
 }
-async function deleteTask(id: string) {
+export async function deleteTask(id: string) {
   await apiRequest("DELETE", `/api/home-tasks/${id}`);
   queryClient.setQueryData<HomeTask[]>(KEY, (old = []) => old.filter(task => task.id !== id));
 }
@@ -87,6 +89,11 @@ export function TaskRow({ task, onOpen }: { task: HomeTask; onOpen: (task: HomeT
         {task.dueDate && <span data-testid="home-task-due">{tx("due", { date: showDate(task.dueDate, lang) })}</span>}
         {task.priority === "high" && <span className="tag" data-testid="home-task-high">{tx("high")}</span>}
       </span>}
+      {/* Prep reminder: due today and an ingredient it uses still unchecked in Groceries; completing the task clears it. */}
+      {!done && task.dueDate === localDate() && (() => {
+        const prep = prepOf(task), items = prep ? stillToBuy(prep.ingredients, readGroceryPrefs().checked) : [];
+        return items.length > 0 && <span className="mt-0.5 block text-sm font-medium" data-testid="home-task-to-buy">{tx("stillToBuy", { items: items.join(", ") })}</span>;
+      })()}
       {done && spent !== null && <span className="mt-0.5 block text-sm text-muted-foreground" data-testid="home-task-spent">{tx("spent", { time: formatSpent(spent) })}</span>}
     </button>
     {!done && <>
@@ -194,7 +201,7 @@ function TaskForm({ task, onDone }: { task?: HomeTask; onDone: () => void }) {
       if (!name.trim()) { setError(tx("nameRequired")); return; }
       setBusy(true); setError("");
       try {
-        await saveTask({ ...(task ?? { completedAt: null, origin: path === "/" ? "home" as const : "home-tasks" as const, timerStartedAt: null, timeSpentSeconds: null }),
+        await saveTask({ ...(task ?? { completedAt: null, origin: path === "/" ? "home" as const : "home-tasks" as const, timerStartedAt: null, timeSpentSeconds: null, planItem: null }),
           id: id.current, name: name.trim(), dueDate: dueDate || null, priority, image });
         onDone();
       } catch (failure) {

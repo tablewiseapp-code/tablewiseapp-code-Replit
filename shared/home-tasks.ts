@@ -14,8 +14,10 @@ export type HomeTask = {
   /** Timer: running since (ISO, UTC), and seconds counted before that; null when never started. */
   timerStartedAt: string | null;
   timeSpentSeconds: number | null;
+  /** A prep task made by approving the Week: "<week>/<dish id>/<recipe id>/<n>"; null for every other task. */
+  planItem: string | null;
 };
-export const HOME_TASK_ORIGINS = ["home", "home-tasks"] as const;
+export const HOME_TASK_ORIGINS = ["home", "home-tasks", "week"] as const;
 export type HomeTaskOrigin = typeof HOME_TASK_ORIGINS[number];
 
 type Timer = Pick<HomeTask, "timerStartedAt" | "timeSpentSeconds">;

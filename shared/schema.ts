@@ -287,6 +287,8 @@ export const homeTasks = pgTable("home_tasks", {
   /** The optional timer: running since (null = not running) and seconds of finished intervals (null = never started). */
   timerStartedAt: timestamp("timer_started_at", { withTimezone: true }),
   timeSpentSeconds: integer("time_spent_seconds"),
+  /** A prep task made by approving the Week: "<week>/<dish id>/<recipe id>/<n>" (client/src/lib/recipe-prep.ts); else null. */
+  planItem: varchar("plan_item", { length: 240 }),
 }, table => [
   index("home_tasks_owner").on(table.ownerId),
   check("home_tasks_name", sql`length(${table.name}) BETWEEN 1 AND 120`),

@@ -1,6 +1,6 @@
 const copy = {
   en: {
-    start: "Start", pause: "Pause", resume: "Resume", startFor: "Start timer: {name}", pauseFor: "Pause timer: {name}", resumeFor: "Resume timer: {name}",
+    stillToBuy: "Still to buy: {items}", start: "Start", pause: "Pause", resume: "Resume", startFor: "Start timer: {name}", pauseFor: "Pause timer: {name}", resumeFor: "Resume timer: {name}",
     spent: "Time spent {time}", music: "Music", musicTitle: "Choose your music", musicIntro: "We’ll remember it, so the next tap opens it directly. The timer keeps its state.",
     spotify: "Spotify", appleMusic: "Apple Music", otherMusic: "Another app", musicLink: "Link to your music", musicLinkInvalid: "Paste a link that starts with https://",
     openMusic: "Save and open", changeMusic: "Change music app",
@@ -19,7 +19,7 @@ const copy = {
     viewAll: "View all tasks", nothingDue: "No open tasks.",
   },
   ru: {
-    start: "Старт", pause: "Пауза", resume: "Продолжить", startFor: "Запустить таймер: {name}", pauseFor: "Пауза таймера: {name}", resumeFor: "Продолжить таймер: {name}",
+    stillToBuy: "Ещё купить: {items}", start: "Старт", pause: "Пауза", resume: "Продолжить", startFor: "Запустить таймер: {name}", pauseFor: "Пауза таймера: {name}", resumeFor: "Продолжить таймер: {name}",
     spent: "Затрачено {time}", music: "Музыка", musicTitle: "Выберите музыку", musicIntro: "Мы запомним выбор, и следующее нажатие сразу откроет музыку. Таймер не меняется.",
     spotify: "Spotify", appleMusic: "Apple Music", otherMusic: "Другое приложение", musicLink: "Ссылка на вашу музыку", musicLinkInvalid: "Вставьте ссылку, начинающуюся с https://",
     openMusic: "Сохранить и открыть", changeMusic: "Сменить музыкальное приложение",
@@ -38,7 +38,7 @@ const copy = {
     viewAll: "Все дела", nothingDue: "Нет открытых дел.",
   },
   he: {
-    start: "התחלה", pause: "השהיה", resume: "המשך", startFor: "הפעלת טיימר: {name}", pauseFor: "השהיית טיימר: {name}", resumeFor: "המשך טיימר: {name}",
+    stillToBuy: "עוד לקנות: {items}", start: "התחלה", pause: "השהיה", resume: "המשך", startFor: "הפעלת טיימר: {name}", pauseFor: "השהיית טיימר: {name}", resumeFor: "המשך טיימר: {name}",
     spent: "זמן שהושקע {time}", music: "מוזיקה", musicTitle: "בחרו את המוזיקה שלכם", musicIntro: "נזכור את הבחירה, והלחיצה הבאה תפתח אותה ישירות. הטיימר לא משתנה.",
     spotify: "Spotify", appleMusic: "Apple Music", otherMusic: "אפליקציה אחרת", musicLink: "קישור למוזיקה שלכם", musicLinkInvalid: "הדביקו קישור שמתחיל ב־https://",
     openMusic: "שמירה ופתיחה", changeMusic: "החלפת אפליקציית מוזיקה",

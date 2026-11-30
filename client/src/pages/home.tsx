@@ -19,6 +19,9 @@ import { toPlannerRecipes } from "@/lib/planner-recipes";
 import { onHandText } from "@/lib/on-hand-copy";
 import { householdText } from "@/lib/household-copy";
 import { loadSettings, missingAnswers } from "@/lib/basic-settings";
+import { stillToBuy } from "@/lib/recipe-prep";
+import { readGroceryPrefs } from "@/lib/grocery-progress";
+import { mentionsTerm } from "@shared/food-rules";
 import { TaskDialog, TaskRow, useHomeTaskText, useHomeTasks } from "@/components/home-tasks";
 import { homePreview, localDate, type HomeTask } from "@shared/home-tasks";
 import { RecipeCard } from "@/components/recipe-card";
@@ -97,6 +100,12 @@ export default function Home() {
   const eating = servedFrom(plan, today).filter(b => recipes.has(b.recipeId) || isNamed(b));
   const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
   const weekday = new Intl.DateTimeFormat(lang, { weekday: "short", timeZone: "UTC" });
+  // Cooking reminder: a dish cooked today whose approved ingredients are still unchecked in Groceries (pantry items left out).
+  // A dish only eaten today (cooked earlier) has none. Checking the last one in Groceries hides it.
+  const checkedGroceries = readGroceryPrefs().checked;
+  const pantry = loadSettings().shopping.pantry;
+  const toBuy = (recipe: Recipe, batch: Batch) => plan.approved?.some(b => b.id === batch.id && b.recipeId === batch.recipeId)
+    ? stillToBuy(recipe.ingredients.filter(line => !pantry.some(term => mentionsTerm(term, [line]))), checkedGroceries) : [];
   /** "35 min total · Make 4 servings" for a dish cooked today; "Cooked Sun" for one cooked earlier. */
   const meta = (recipe: Recipe, batch: Batch, cookedToday: boolean) => {
     const minutes = recipeStageMinutes(recipe, "total");
@@ -184,6 +193,8 @@ export default function Home() {
                           <RecipeCard recipe={recipe} meta={<RecipeMeta recipe={{ ...recipe, servings: null }} />} href={href} compact={order !== 0}
                             testId={`home-meal-${recipe.id}`} ids={{ view: `home-meal-view-${recipe.id}` }}>
                             {line}
+                            {cookedToday && toBuy(recipe, batch).length > 0 && <p className="text-sm font-medium text-foreground" data-testid={`home-to-buy-${batch.id}`}>
+                              {text("stillToBuy", { items: toBuy(recipe, batch).join(", ") })}</p>}
                             <button type="button" onClick={() => remove(batch, recipe.title)} className="btn btn-text -ms-2 self-start"
                               data-testid={`home-remove-${batch.id}`}>{p("removeDish")}</button>
                           </RecipeCard>

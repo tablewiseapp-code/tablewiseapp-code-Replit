@@ -1,6 +1,6 @@
 const copy = {
   en: {
-    title: "Home", todaysMeals: "Today", makeServings: "Make {count} servings", cookedOn: "Cooked {date}", genKind: "Kind of dish", viewWeek: "View week", addBreakfast: "+ Add breakfast", addLunch: "+ Add lunch", addDinner: "+ Add dinner",
+    title: "Home", todaysMeals: "Today", makeServings: "Make {count} servings", stillToBuy: "Still to buy: {items}", cookedOn: "Cooked {date}", genKind: "Kind of dish", viewWeek: "View week", addBreakfast: "+ Add breakfast", addLunch: "+ Add lunch", addDinner: "+ Add dinner",
     loading: "Loading…", loadError: "Couldn’t load this section.", retry: "Try again",
     pickEdit: "Edit settings",
     pickNoSettings: "No household settings yet.", pickHowAbout: "How about this?",
@@ -19,7 +19,7 @@ const copy = {
     genAdded: "Added to today", genUndo: "Undo", genUndoGone: "Not undone: this dish has changed.", moreNutrition: "Show all nutrition",
   },
   ru: {
-    title: "Главная", todaysMeals: "Сегодня", makeServings: "Приготовить порций: {count}", cookedOn: "Приготовлено: {date}", genKind: "Тип блюда", viewWeek: "Открыть неделю", addBreakfast: "+ Добавить завтрак", addLunch: "+ Добавить обед", addDinner: "+ Добавить ужин",
+    title: "Главная", todaysMeals: "Сегодня", makeServings: "Приготовить порций: {count}", stillToBuy: "Ещё купить: {items}", cookedOn: "Приготовлено: {date}", genKind: "Тип блюда", viewWeek: "Открыть неделю", addBreakfast: "+ Добавить завтрак", addLunch: "+ Добавить обед", addDinner: "+ Добавить ужин",
     loading: "Загрузка…", loadError: "Не удалось загрузить этот раздел.", retry: "Попробовать снова",
     pickEdit: "Изменить настройки",
     pickNoSettings: "Настройки семьи ещё не заданы.", pickHowAbout: "Как насчёт этого?",
@@ -38,7 +38,7 @@ const copy = {
     genAdded: "Добавлено на сегодня", genUndo: "Отменить", genUndoGone: "Не отменено: это блюдо уже изменено.", moreNutrition: "Показать всю пищевую ценность",
   },
   he: {
-    title: "בית", todaysMeals: "היום", makeServings: "להכין {count} מנות", cookedOn: "בושל ב{date}", genKind: "סוג המנה", viewWeek: "לתפריט השבועי", addBreakfast: "+ הוספת ארוחת בוקר", addLunch: "+ הוספת ארוחת צהריים", addDinner: "+ הוספת ארוחת ערב",
+    title: "בית", todaysMeals: "היום", makeServings: "להכין {count} מנות", stillToBuy: "עוד לקנות: {items}", cookedOn: "בושל ב{date}", genKind: "סוג המנה", viewWeek: "לתפריט השבועי", addBreakfast: "+ הוספת ארוחת בוקר", addLunch: "+ הוספת ארוחת צהריים", addDinner: "+ הוספת ארוחת ערב",
     loading: "טוען…", loadError: "לא ניתן לטעון את החלק הזה.", retry: "ניסיון נוסף",
     pickEdit: "עריכת הגדרות",
     pickNoSettings: "עדיין אין הגדרות למשק הבית.", pickHowAbout: "מה דעתך על זה?",

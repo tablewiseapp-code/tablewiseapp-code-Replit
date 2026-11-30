@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { formatSpent, groupTasks, homePreview, localDate, nextDay, sectionOf, startTimer, stopTimer, timeSpent, type HomeTask } from "../shared/home-tasks";
 import { musicLink } from "../client/src/lib/basic-settings";
+import { prepOf, stillToBuy, syncPrepTasks } from "../client/src/lib/recipe-prep";
 import { homeTaskInput } from "../server/request-schemas";
 
 const today = "2026-11-17";
 let n = 0;
 const task = (name: string, extra: Partial<HomeTask> = {}): HomeTask => ({
-  id: name, name, dueDate: null, priority: "normal", image: null, completedAt: null, origin: null, timerStartedAt: null, timeSpentSeconds: null,
+  id: name, name, dueDate: null, priority: "normal", image: null, completedAt: null, origin: null, timerStartedAt: null, timeSpentSeconds: null, planItem: null,
   createdAt: `2026-11-01T00:00:${String(n++).padStart(2, "0")}.000Z`, ...extra,
 });
 
@@ -72,4 +73,30 @@ assert.equal(formatSpent(3725), "1:02:05");
 
 assert.equal(musicLink("https://open.spotify.com/"), "https://open.spotify.com/");
 for (const bad of ["http://music.example", "javascript:alert(1)", "spotify", 5, null]) assert.equal(musicLink(bad), null, String(bad));
+// Prep tasks from approving the Week: once per dish, due the day before, kept in step with Save changes.
+const stirFry = "tablewise:catalog:gf-basic:11-8", week = "2026-11-23";
+const dish = { id: "d1", recipeId: stirFry, cookDate: "2026-11-25", serves: [{ date: "2026-11-25", servings: 4 }] };
+const titles = new Map([[stirFry, "Chicken and rice stir-fry"]]);
+let ids = 0;
+const first = syncPrepTasks(week, [dish, { ...dish, id: "d2", recipeId: "other" }], titles, "en", [], () => `id${ids++}`);
+assert.equal(first.save.length, 1, "only recipes with reviewed prep");
+assert.deepEqual([first.save[0].name, first.save[0].dueDate, first.save[0].origin, first.save[0].planItem],
+  ["Cook rice for tomorrow’s Chicken and rice stir-fry", "2026-11-24", "week", `${week}/d1/${stirFry}/0`]);
+{ const { id: _id, ...body } = first.save[0]; assert.ok(homeTaskInput.safeParse(body).success, "the server accepts it"); }
+const saved = first.save.map(w => ({ ...w, createdAt: "2026-11-23T00:00:00.000Z" }));
+assert.deepEqual(syncPrepTasks(week, [dish], titles, "en", saved, () => "x"), { save: [], remove: [] }, "approving again: no duplicate");
+const moved = syncPrepTasks(week, [{ ...dish, cookDate: "2026-11-27" }], titles, "en", saved, () => "x");
+assert.deepEqual([moved.save[0].id, moved.save[0].dueDate], ["id0", "2026-11-26"], "Move day moves the due date, same task");
+assert.deepEqual(syncPrepTasks(week, [], titles, "en", saved, () => "x").remove, ["id0"], "a removed dish removes its open prep");
+const done = saved.map(task => ({ ...task, completedAt: "2026-11-24T18:00:00.000Z" }));
+assert.deepEqual(syncPrepTasks(week, [], titles, "en", done, () => "x").remove, [], "completed prep is kept");
+assert.deepEqual(syncPrepTasks(week, [{ ...dish, cookDate: "2026-11-27" }], titles, "en", done, () => "x").save[0].completedAt, done[0].completedAt, "completion survives a move");
+assert.deepEqual(syncPrepTasks("2026-11-30", [], titles, "en", saved, () => "x").remove, [], "another week's prep is untouched");
+assert.equal(syncPrepTasks(week, [dish], titles, "ru", [], () => "x").save[0].name, "Сварить рис для завтрашнего блюда «Chicken and rice stir-fry»");
+assert.deepEqual(prepOf(saved[0])?.ingredients, ["2 cups cooked rice"]);
+assert.equal(prepOf(task("plain")), null);
+
+// Grocery reminder: unchecked items only; a recorded purchase of the same item (any amount) clears it.
+assert.deepEqual(stillToBuy(["2 cups cooked rice", "1 onion"], new Set()), ["cooked rice", "onion"]);
+assert.deepEqual(stillToBuy(["2 cups cooked rice", "1 onion"], new Set(["4 cups cooked rice", "extra:onion"])), ["onion"]);
 console.log("home tasks: ok");

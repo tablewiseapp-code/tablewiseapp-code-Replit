@@ -59,6 +59,10 @@ import { usePlannerCopy } from "@/lib/planner-copy";
 import { approvePlan, cookedOn, draftMeal, fetchWeek, mealSlots, pushWeekPlan, saveWeek, statusOf, type Batch, type MealSlot, type PlanState } from "@/lib/meal-plan";
 import { useToast } from "@/hooks/use-toast";
 import { askToSignIn, useAccountCopy, useGuest } from "@/lib/account-copy";
+import { queryClient } from "@/lib/queryClient";
+import { deleteTask, saveTask } from "@/components/home-tasks";
+import { syncPrepTasks } from "@/lib/recipe-prep";
+import type { HomeTask } from "@shared/home-tasks";
 import { ToastAction } from "@/components/ui/toast";
 
 type Recipe = PlannerRecipe;
@@ -846,11 +850,21 @@ function WeekCalendar() {
     const result = proposeCookingPlan({ ...current.plan, batches: [] }, recipes, loadSettings(), week, { fits, fallback, prefer: preferFor(current.plan) });
     if (save(result.plan)) acknowledge(result.suggested);
   };
+  /** Prep tasks follow the approved dishes (recipe-prep.ts). A failure leaves the approval; the next Save changes retries. */
+  const schedulePrep = async (batches: Batch[]) => {
+    try {
+      const existing = await queryClient.fetchQuery<HomeTask[]>({ queryKey: ["/api/home-tasks"] });
+      const { save: writes, remove } = syncPrepTasks(week, batches, new Map([...byId].map(([id, r]) => [id, r.title])), lang, existing, () => crypto.randomUUID());
+      for (const task of writes) await saveTask(task);
+      for (const id of remove) await deleteTask(id);
+    } catch { toast({ title: t("prepFailed"), variant: "destructive" }); }
+  };
   const approve = () => {
     // From the latest plan, so a second tap (or a retry) on an already approved plan does nothing.
     const current = latest.current?.week === week ? latest.current.plan : null;
     if (!current || !current.batches.length || statusOf(current) === "approved" || !save(approvePlan(current))) return;
     recordPilotEvent("plan_completed", week);
+    void schedulePrep(current.batches);
     // The suggested-dinner draft bookkeeping (Your household) ends with approval.
     try { updateSettings(s => ({ ...s, setup: { ...s.setup, suggested: [], declined: [] } })); } catch { /* the approval is what matters */ }
   };
