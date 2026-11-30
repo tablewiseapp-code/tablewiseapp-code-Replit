@@ -72,7 +72,8 @@ export default function Home() {
   });
   const added = ({ batchId, recipeId, date }: MealAdded) => {
     setPlan(readPlan());
-    toast({ title: text("genAdded"), action: <ToastAction altText={text("genUndo")} data-testid="home-meal-undo" onClick={() => {
+    toast({ title: date === today ? text("genAdded")
+      : text("genPinned", { day: new Date(`${date}T12:00:00`).toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "short" }) }), action: <ToastAction altText={text("genUndo")} data-testid="home-meal-undo" onClick={() => {
       // Only this dish is undone, and only while it is still that recipe on that date.
       const current = readPlan();
       const dish = current.batches.find(b => b.id === batchId);

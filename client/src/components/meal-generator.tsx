@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Minus, Plus } from "lucide-react";
+import { CalendarDays, Minus, Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { RecipeCreditLine } from "@/components/recipe-credit";
 import { RecipeCard } from "@/components/recipe-card";
 import { useI18n } from "@/lib/i18n";
@@ -11,7 +12,7 @@ import { useRecipeViewCopy } from "@/lib/recipe-view-copy";
 import { activePreferenceChips } from "@/lib/active-preferences";
 import { cookingStyles, householdCounts, householdServings, loadSettings, servingLimits, type CookingStyle } from "@/lib/basic-settings";
 import { addBatch, maxDishes, mealSlots, newBatchId, readPlan, setServes, writePlan, type MealSlot } from "@/lib/meal-plan";
-import { calendarDate } from "@/lib/week-plan";
+import { addDays, currentWeek, parseCalendarDate } from "@/lib/week-plan";
 import { selectableDevices } from "@/lib/device-requirements";
 import { generateMeals, generatorSettings, type GeneratorInput, type NoMatch } from "@/lib/meal-generator";
 import { TimePicker } from "@/components/time-picker";
@@ -70,7 +71,7 @@ function GeneratorSheet({ target, catalog, onAdded, onClose }: { target: MealTar
   const planned = result && index < result.recipes.length ? result.recipes[index] : null;
 
   // One dish per tap. Servings changed in this sheet become that date's amount; otherwise the household's adults and kids.
-  const add = (recipeId: string) => {
+  const add = (recipeId: string, date = cookDate) => {
     if (done.current) return;
     setProblem(null);
     const before = readPlan();
@@ -78,11 +79,11 @@ function GeneratorSheet({ target, catalog, onAdded, onClose }: { target: MealTar
     setSaving(true); done.current = true;
     const batchId = newBatchId();
     try {
-      let next = addBatch(before, recipeId, cookDate, householdCounts(settings), batchId, meal);
-      if (input.servings && input.servings !== householdServings(settings)) next = setServes(next, batchId, [{ date: cookDate, servings: input.servings }]);
+      let next = addBatch(before, recipeId, date, householdCounts(settings), batchId, meal);
+      if (input.servings && input.servings !== householdServings(settings)) next = setServes(next, batchId, [{ date, servings: input.servings }]);
       writePlan(next);
     } catch { setProblem("error"); setSaving(false); done.current = false; return; }
-    onAdded({ batchId, recipeId, date: cookDate });
+    onAdded({ batchId, recipeId, date });
     onClose();
   };
 
@@ -92,6 +93,11 @@ function GeneratorSheet({ target, catalog, onAdded, onClose }: { target: MealTar
     settings.shopping.budgetFriendly ? text("genBudget") : null].filter(Boolean).join(" · ") || text("genNoPrefs");
   const date = new Date();
   date.setDate(date.getDate() + ((day - date.getDay() + 7) % 7));
+
+  // Pin to a day: today through Sunday of this Week (a dish belongs to one Week).
+  const weekStart = currentWeek();
+  const pinDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).filter(d => d >= cookDate);
+  const dayName = (d: string) => parseCalendarDate(d)!.toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "short" });
 
   const pill = "chip min-h-11";
   const notices = <>
@@ -109,7 +115,19 @@ function GeneratorSheet({ target, catalog, onAdded, onClose }: { target: MealTar
       // Home puts focus back on the meal row itself (the + Add button is gone after a save).
       onCloseAutoFocus={e => e.preventDefault()}>
       <DialogHeader className="text-start sm:text-start">
-        <DialogTitle>{step === "mine" ? text("genMineTitle") : text("genTitle")}</DialogTitle>
+        <div className="flex items-start justify-between gap-2 pe-8">{/* pe-8 keeps clear of the Close button */}
+          <DialogTitle>{step === "mine" ? text("genMineTitle") : text("genTitle")}</DialogTitle>
+          {step === "result" && recipe && <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" disabled={saving} className="btn btn-text -mt-2 shrink-0 gap-1.5" data-testid="meal-generator-pin">
+                <CalendarDays className="h-4 w-4" aria-hidden="true" />{text("genPin")}</button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {pinDays.map(d => <DropdownMenuItem key={d} className="min-h-11" onSelect={() => add(recipe.id, d)} data-testid={`meal-generator-pin-${d}`}>
+                {text("genPinTo", { day: dayName(d) })}</DropdownMenuItem>)}
+            </DropdownMenuContent>
+          </DropdownMenu>}
+        </div>
         <DialogDescription data-testid="meal-generator-date">{text("genToday", { date: date.toLocaleDateString(lang, { weekday: "long", month: "long", day: "numeric" }) })}</DialogDescription>
       </DialogHeader>
 

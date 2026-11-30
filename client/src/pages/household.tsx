@@ -184,7 +184,7 @@ export default function Household() {
   const numbered = screens.filter(x => x !== "done");
 
   return (
-    <div className="pb-28 sm:pb-10" dir={dir}>
+    <div className="pb-24" dir={dir}>{/* room for the fixed footer; body already pads for the phone bottom bar */}
       <PageContainer size="md" className="max-w-xl py-4 sm:py-10">
         <header className="page-header mb-4">
           <p className="text-sm text-muted-foreground" data-testid="step-of">
@@ -195,12 +195,17 @@ export default function Household() {
         <section aria-labelledby="step-title" data-testid={`step-${screen}`}>{body[screen]()}</section>
         {error === "save" && <p role="alert" className="mt-4 text-sm text-destructive" data-testid="household-error">{storageBlocked() ? accountT("blocked") : t("saveFailed")}{" "}
           <button type="button" className="btn btn-text" onClick={() => retry.current()} data-testid="button-retry-save">{t("retry")}</button></p>}
-        {/* Style advances on choice; every other question confirms with Continue. */}
-        <div className="mt-6 flex flex-wrap items-center gap-2">
-          {index > 0 && <button type="button" onClick={() => go(index - 1)} className="btn btn-secondary" data-testid="button-back">{t("back")}</button>}
-          {screen !== "style" && screen !== "done" && <button type="button" onClick={next} disabled={busy || (then === "cook" && !catalog.data)} className="btn btn-primary" data-testid="button-next">{busy ? t("saving") : t("next")}</button>}
-        </div>
       </PageContainer>
+      {/* A fixed footer above the phone bottom bar: Back always at the start, Continue always at the end, on every step.
+          Style advances on choice; every other question confirms with Continue. */}
+      {(index > 0 || (screen !== "style" && screen !== "done")) && (
+        <div className="fixed inset-x-0 bottom-[var(--app-bottom-nav)] z-30 border-t border-border bg-background/95 backdrop-blur" data-testid="household-footer">
+          <div className="app-container flex max-w-xl items-center gap-2 py-3">
+            {index > 0 && <button type="button" onClick={() => go(index - 1)} className="btn btn-secondary" data-testid="button-back">{t("back")}</button>}
+            {screen !== "style" && screen !== "done" && <button type="button" onClick={next} disabled={busy || (then === "cook" && !catalog.data)} className="btn btn-primary ms-auto" data-testid="button-next">{busy ? t("saving") : t("next")}</button>}
+          </div>
+        </div>
+      )}
       <FindMyDish open={finding && !!catalog.data} onClose={() => setFinding(false)} catalog={catalog.data ?? []} />
     </div>
   );
