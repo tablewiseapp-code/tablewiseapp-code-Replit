@@ -36,7 +36,8 @@ try {
   const q = id => `document.querySelector('[data-testid="${id}"]')`;
   const qa = id => `Array.from(document.querySelectorAll('[data-testid="${id}"]'))`;
   const until = async (expr, what) => { for (let i = 0; i < 80; i++) { if (await ev(expr).catch(() => false)) return; await sleep(150); } throw new Error(`timeout: ${what}; page: ${(await ev("document.body.innerText.slice(0, 400)").catch(() => "?"))}; errors: ${errors.join(" | ")}`); };
-  const go = async (path, ready) => { await call("Page.navigate", { url: BASE + path }); await until(ready, path); };
+  const openAll = "(b => b?.getAttribute('aria-expanded') === 'false' && b.click())(document.querySelector('[data-testid=button-toggle-all-categories]'))"; // grocery categories start collapsed
+  const go = async (path, ready) => { await call("Page.navigate", { url: BASE + path }); await until(path.startsWith("/grocery-list") ? `(${openAll}, ${ready})` : ready, path); };
   const click = id => ev(`${q(id)}.click()`);
   const type = (sel, value) => ev(`(() => { const el = ${sel}; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const api = (method, path, body) => ev(`fetch(${JSON.stringify(path)}, { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ""} }).then(r => r.status === 204 ? null : r.json())`);

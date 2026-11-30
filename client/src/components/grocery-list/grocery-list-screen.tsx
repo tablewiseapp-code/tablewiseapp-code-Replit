@@ -535,7 +535,7 @@ export default function GroceryListScreen() {
         )}
         <div className="grocery-list">
           {tab !== "mine" && !search && shownCategories.length > 1 && (
-            <button type="button" className="grocery-reset justify-self-end" data-testid="button-toggle-all-categories"
+            <button type="button" className="grocery-reset justify-self-end" aria-expanded={!anyCollapsed} data-testid="button-toggle-all-categories"
               onClick={() => setExpansion(previous => ({ ...previous, ...Object.fromEntries(shownCategories.map(category => [category, anyCollapsed ? "open" : "closed"])) }))}>
               {copy(anyCollapsed ? "expandAll" : "collapseAll")}
             </button>

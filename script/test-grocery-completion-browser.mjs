@@ -70,7 +70,8 @@ try {
   await call("Page.navigate", { url: `${BASE}/grocery-list` });
   const clickText = (label, selector = "button") => ev(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.textContent.trim() === ${JSON.stringify(label)}).click()`);
   const hasText = value => `document.body.innerText.includes(${JSON.stringify(value)})`;
-  const hasItem = value => `!!document.querySelector(${JSON.stringify(`main [aria-label="${value}"]`)})`; // rows show the name, then quantity
+  const openAll = `(b => b?.getAttribute('aria-expanded') === 'false' && b.click())(document.querySelector('[data-testid=button-toggle-all-categories]'))`; // categories start collapsed
+  const hasItem = value => `(${openAll}, !!document.querySelector(${JSON.stringify(`main [aria-label="${value}"]`)}))`; // rows show the name, then quantity
   const measureOf = name => ev(`[...document.querySelectorAll(".grocery-item")].find(li => li.querySelector(".grocery-ingredient")?.textContent === ${JSON.stringify(name)})?.querySelector('[data-testid="grocery-item-measure"]')?.textContent`);
   await until(hasItem("10 chicken thighs"), "shared protein quantity");
   assert.equal(await measureOf("chicken thighs"), "10", "prices are hidden by default");
@@ -86,6 +87,7 @@ try {
   await ev(`document.querySelector('[aria-label="100 g Greek yogurt"]').click()`);
   const priceToggle = `document.querySelector('[data-testid="category-prices"]')`;
   const meat = `document.querySelector('[data-grocery-category="Meat & Poultry"]')`;
+  await until(`!!${meat}.querySelector("ul")`, "Expand all opened the category");
   await ev(`${meat}.querySelector('[data-testid="category-toggle-meat-poultry"]').click()`);
   await until(`!${meat}.querySelector("ul")`, "category collapses");
   await ev(`${priceToggle}.click()`);

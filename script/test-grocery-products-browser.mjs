@@ -41,7 +41,7 @@ try {
   for (const key of ["ArrowDown", "Enter"]) await call("Input.dispatchKeyEvent", { type: "keyDown", key, windowsVirtualKeyCode: key === "Enter" ? 13 : 40 });
   assert.equal(await ev("document.querySelector('[role=combobox]').value"), "Toothbrush");
   await ev("document.querySelector('[data-testid=button-add-item-submit]').click()");
-  await until("Boolean(document.querySelector('[data-testid=\"grocery-item-toothbrush\"]'))", "suggested product saved");
+  await until("((b => b?.getAttribute('aria-expanded') === 'false' && b.click())(document.querySelector('[data-testid=button-toggle-all-categories]')), Boolean(document.querySelector('[data-testid=\"grocery-item-toothbrush\"]')))", "suggested product saved");
   await until("!document.querySelector('[role=combobox]') && !document.querySelector('.grocery-heading details')", "add panel and Paste list close after adding");
   await ev("document.querySelector('[data-testid=button-add-item]').click()");
   await until("Boolean(document.querySelector('[role=combobox]'))", "form reopens");
@@ -56,9 +56,9 @@ try {
   await until("Boolean(document.querySelector('.grocery-photo-controls img'))", "preview");
   assert.equal(await ev("document.querySelector('.grocery-photo-controls img').naturalWidth"), 640);
   await ev("document.querySelector('[data-testid=button-add-item-submit]').click()");
-  await until("Boolean(document.querySelector('[data-testid=\"grocery-item-my custom product\"] img'))", "photo saved");
+  await until("((b => b?.getAttribute('aria-expanded') === 'false' && b.click())(document.querySelector('[data-testid=button-toggle-all-categories]')), Boolean(document.querySelector('[data-testid=\"grocery-item-my custom product\"] img')))", "photo saved");
   await call("Page.reload");
-  await until("Boolean(document.querySelector('[data-testid=\"grocery-item-my custom product\"] img'))", "photo persists after reload");
+  await until("((b => b?.getAttribute('aria-expanded') === 'false' && b.click())(document.querySelector('[data-testid=button-toggle-all-categories]')), Boolean(document.querySelector('[data-testid=\"grocery-item-my custom product\"] img')))", "photo persists after reload");
   assert.equal(await ev("document.documentElement.scrollWidth > innerWidth"), false, "mobile fits viewport");
   // Edit an existing row after creation. (Ticking an item moves it to Checked items, which has no picture controls.)
   const row = key => `document.querySelector('[data-testid=' + CSS.escape(${JSON.stringify("grocery-item-" + key)}) + ']')`;
@@ -116,7 +116,7 @@ try {
     localStorage.setItem('weeklyMealsState', JSON.stringify({selectedIds:[recipes[0].id], planAssignments:[]}));
   })()`);
   await call("Page.reload");
-  await until("Boolean(document.querySelector('[data-testid=grocery-item-recipes]'))", "recipe ingredients");
+  await until("((b => b?.getAttribute('aria-expanded') === 'false' && b.click())(document.querySelector('[data-testid=button-toggle-all-categories]')), Boolean(document.querySelector('[data-testid=grocery-item-recipes]')))", "recipe ingredients");
   const recipeKey = await ev("document.querySelector('[data-testid=grocery-item-recipes]').closest('li').dataset.testid.slice('grocery-item-'.length)");
   const beforeExtras = await ev("fetch('/api/grocery-extras').then(r => r.json()).then(r => r.length)");
   await choosePhoto(recipeKey, 'red');

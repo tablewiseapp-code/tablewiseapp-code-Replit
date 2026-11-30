@@ -29,7 +29,8 @@ try {
   const q = id => `document.querySelector('[data-testid="${id}"]')`;
   const until = async (expr, what) => { for (let i = 0; i < 80; i++) { if (await ev(expr).catch(() => false)) return; await sleep(150); } throw new Error(`timeout: ${what}; at ${await ev("location.href").catch(() => "?")}; page: ${(await ev("document.body.innerText.slice(0, 400)").catch(() => "?"))}`); };
   const click = id => ev(`${q(id)}.click()`);
-  const go = async (path, ready) => { await call("Page.navigate", { url: BASE + path }); await until(ready, path); };
+  const openAll = "(b => b?.getAttribute('aria-expanded') === 'false' && b.click())(document.querySelector('[data-testid=button-toggle-all-categories]'))"; // grocery categories start collapsed
+  const go = async (path, ready) => { await call("Page.navigate", { url: BASE + path }); await until(path.startsWith("/grocery-list") ? `(${openAll}, ${ready})` : ready, path); };
   const noScroll = () => ev("document.documentElement.scrollWidth <= innerWidth");
   const plan = () => ev("JSON.parse(localStorage.getItem('weeklyMealsState'))");
   const weekday = date => new Date(`${date}T12:00:00Z`).getUTCDay();
@@ -180,7 +181,7 @@ try {
   await until(`Boolean(${q("button-view-groceries")})`, "approved");
   await go("/grocery-list", `Boolean(${q("stores-offer")})`);
   await click("stores-offer-later");
-  ok(await ev(`!${q("stores-offer")} && document.querySelectorAll('[data-testid="grocery-item-recipes"]').length > 0`), "list works with no store");
+  await until(`(${openAll}, !${q("stores-offer")} && document.querySelectorAll('[data-testid="grocery-item-recipes"]').length > 0)`, "list works with no store");
   await go("/grocery-list", `document.querySelectorAll('[data-testid="grocery-item-recipes"]').length > 0`);
   ok(await ev(`!${q("stores-offer")}`), "offered once");
 

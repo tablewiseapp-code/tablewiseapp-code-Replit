@@ -45,6 +45,7 @@ try {
     await ev(`localStorage.clear(); localStorage.setItem('tablewise_language','${lang}'); localStorage.setItem('weeklyMealsState', ${JSON.stringify(JSON.stringify(plan))})`);
     await call("Page.navigate", { url: `${BASE}/grocery-list` }); await sleep(800);
     await until("Boolean(document.querySelector('[data-testid=button-share-export]'))", "share button renders");
+    await until("((b => b?.getAttribute('aria-expanded') === 'false' && b.click())(document.querySelector('[data-testid=button-toggle-all-categories]')), document.querySelectorAll('.grocery-item input[type=checkbox]').length > 0)", "categories open");
   };
   await load("en");
 
