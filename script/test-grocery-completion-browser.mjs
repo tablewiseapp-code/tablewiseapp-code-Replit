@@ -84,7 +84,7 @@ try {
   await clickText("All");
   assert.equal(await ev(`document.querySelector("main").innerText.includes("2 L milk")`), false, "bought item leaves the list (the Undo notice outside main may still name it)");
   await ev(`document.querySelector('[aria-label="100 g Greek yogurt"]').click()`);
-  const priceToggle = `document.querySelector('[data-testid="category-prices-meat-poultry"]')`;
+  const priceToggle = `document.querySelector('[data-testid="category-prices"]')`;
   const meat = `document.querySelector('[data-grocery-category="Meat & Poultry"]')`;
   await ev(`${meat}.querySelector('[data-testid="category-toggle-meat-poultry"]').click()`);
   await until(`!${meat}.querySelector("ul")`, "category collapses");
@@ -99,8 +99,6 @@ try {
   assert.equal(await priceOf("chicken thighs"), "$12.49", "price in the $ column");
   const [priceCenter, toggleCenter] = await ev(`[[...document.querySelectorAll(".grocery-item")].find(li => li.querySelector(".grocery-ingredient")?.textContent === "chicken thighs").querySelector('[data-testid="grocery-item-price"]'), ${priceToggle}].map(el => { const r = el.getBoundingClientRect(); return Math.round(r.x + r.width / 2); })`);
   assert.ok(Math.abs(priceCenter - toggleCenter) <= 1, "price is centred under $");
-  assert.equal(await measureOf("onions"), "1500 g", "other categories stay unpriced");
-  await ev(`document.querySelector('[data-testid="category-prices-produce"]').click()`);
   assert.equal(await measureOf("onions"), "1500 g", "missing price shows quantity only");
   assert.equal(await ev(hasText("Unpriced")), false);
   await ev(`${priceToggle}.click()`);

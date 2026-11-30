@@ -50,6 +50,29 @@ assert.deepEqual([...back.checked].sort(), ["a", "b"]); assert.deepEqual(back.ex
 store.set(g.groceryPrefsKey, JSON.stringify({ checked: ["ok", 5, null], expansion: { A: "open", B: "weird", C: 3 } }));
 const cleaned = g.readGroceryPrefs(); assert.deepEqual([...cleaned.checked], ["ok"]); assert.deepEqual(cleaned.expansion, { A: "open" });
 store.set(g.groceryPrefsKey, "not json"); assert.deepEqual(g.readGroceryPrefs(), { checked: new Set(), expansion: {} });
+// Server sync (Invite a user): only changes are sent, so two people ticking at once keep both ticks.
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+await settle(); // earlier saves' sends finish first (they fail here: no server)
+store.set(g.groceryPrefsKey, JSON.stringify({ checked: ["a", "b"], expansion: {} }));
+const sent: { method?: string; body?: unknown }[] = [];
+let serverCopy: unknown = ["x", "y"];
+(globalThis as any).fetch = async (_url: string, init?: { method?: string; body?: string }) => {
+  if (init?.method) sent.push({ method: init.method, body: JSON.parse(init.body!) });
+  return { ok: true, json: async () => serverCopy };
+};
+g.saveGroceryPrefs({ checked: new Set(["b", "c"]), expansion: { Dairy: "open" } });
+await settle();
+assert.deepEqual(sent, [{ method: "PATCH", body: { add: ["c"], remove: ["a"] } }]);
+g.saveGroceryPrefs({ checked: new Set(["b", "c"]), expansion: {} }); await settle();
+assert.equal(sent.length, 1, "an unchanged set sends nothing");
+await g.syncGroceryProgress();
+assert.deepEqual([...g.readGroceryPrefs().checked], ["x", "y"], "the server copy wins");
+assert.deepEqual(g.readGroceryPrefs().expansion, {}, "expansion stays in this browser");
+serverCopy = null; sent.length = 0;
+await g.syncGroceryProgress(); await settle();
+assert.deepEqual(sent, [{ method: "PATCH", body: { add: ["x", "y"], remove: [] } }], "browser ticks with no server copy are uploaded once");
+delete (globalThis as any).fetch;
+
 const blocked = () => { throw new Error("blocked"); };
 (globalThis as any).localStorage = { getItem: blocked, setItem: blocked };
 assert.deepEqual(g.readGroceryPrefs(), { checked: new Set(), expansion: {} }); g.saveGroceryPrefs({ checked: new Set(["a"]), expansion: {} });

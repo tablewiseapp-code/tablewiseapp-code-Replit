@@ -323,3 +323,11 @@ export function restrictionText(lang: string, r: Restriction, nameOf: (memberId:
       : t("reasonMealTime", { minutes: r.minutes, meal: t(`meal_${r.meal}`), max: r.max });
   }
 }
+
+/** A household member is shown as "Adult 1", "Child 2" (numbered within its kind); members have no name of their own
+ * on screen (2026-11-29). Null when the id is not a member. */
+export function memberLabel(members: readonly { id: string; kind: "adult" | "child" }[], id: string, lang: string): string | null {
+  const m = members.find(x => x.id === id);
+  if (!m) return null;
+  return settingsText(lang, m.kind === "adult" ? "adultN" : "childN", { n: members.filter(x => x.kind === m.kind).indexOf(m) + 1 });
+}

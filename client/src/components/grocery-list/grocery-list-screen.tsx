@@ -58,7 +58,7 @@ export default function GroceryListScreen() {
   const [tab, setTab] = useState<"all" | "recipes" | "mine">("all");
   const [query, setQuery] = useState("");
   // Categories whose "$" button shows item prices. Display-only: expansion and checks are separate state.
-  const [shownPrices, setShownPrices] = useState<Set<string>>(new Set());
+  const [showPrices, setShowPrices] = useState(false);
   const [editingNote, setEditingNote] = useState<string | null>(null);
   // The note field opens once the row menu has closed, otherwise the menu takes focus back and the field closes.
   const noteAfterMenu = useRef<string | null>(null);
@@ -398,14 +398,12 @@ export default function GroceryListScreen() {
   };
   // Every remaining item, whatever the filter or search shows.
   const listTotal = activeRows.length ? subtotal(activeRows) : null;
-  const togglePrices = (category: string) => setShownPrices(previous => {
-    const next = new Set(previous);
-    if (!next.delete(category)) next.add(category);
-    return next;
-  });
+  // Categories start collapsed; only a deliberate "open" shows their items.
+  const shownCategories = categories.filter(category => rows.some(row => categoryOf(row) === category));
+  const anyCollapsed = shownCategories.some(category => expansion[category] !== "open");
   const renderRow = (row: ShoppingRow) => {
     const metadataKey = rowMetadataKey(row);
-    const price = shownPrices.has(categoryOf(row)) ? priceOf(row) : null;
+    const price = showPrices ? priceOf(row) : null;
     const parsed = parseIngredientLine(row.ingredient);
     const quantity = parsed.quantity === null || !parsed.ingredient ? "" : parsed.display.slice(0, parsed.display.length - parsed.ingredient.length).trim();
     const review = row.extraId ? undefined : onHand.reviews.get(row.key);
@@ -492,8 +490,14 @@ export default function GroceryListScreen() {
           </>}
           <p aria-live="polite" className="mt-3 text-sm font-medium">{copy("left")} · {tabRows.length}</p>
           {listTotal && <div className="grocery-estimate" data-testid="grocery-list-estimate">
-            <p><strong>{copy("walkIn")}</strong> · <span className="tabular-nums">{listTotal}</span></p>
-            <p className="text-sm text-muted-foreground">{copy("samplePrices")}</p>
+            <div className="min-w-0">
+              <p><strong>{copy("walkIn")}</strong> · <span className="tabular-nums">{listTotal}</span></p>
+              <p className="text-sm text-muted-foreground">{copy("samplePrices")}</p>
+            </div>
+            {tab !== "mine" && rows.length > 0 && (
+              <button type="button" className="grocery-share-button grocery-price-toggle" onClick={() => setShowPrices(shown => !shown)} aria-pressed={showPrices}
+                aria-label={copy("prices")} data-testid="category-prices">$</button>
+            )}
           </div>}
           <label className="grocery-search">
             <Search aria-hidden="true" />
@@ -530,10 +534,16 @@ export default function GroceryListScreen() {
           </p>
         )}
         <div className="grocery-list">
+          {tab !== "mine" && !search && shownCategories.length > 1 && (
+            <button type="button" className="grocery-reset justify-self-end" data-testid="button-toggle-all-categories"
+              onClick={() => setExpansion(previous => ({ ...previous, ...Object.fromEntries(shownCategories.map(category => [category, anyCollapsed ? "open" : "closed"])) }))}>
+              {copy(anyCollapsed ? "expandAll" : "collapseAll")}
+            </button>
+          )}
           {tab === "mine" ? <ul>{rows.map(renderRow)}</ul> : categories.map(category => {
             const items = rows.filter(row => categoryOf(row) === category);
             if (!items.length) return null;
-            const collapsed = !search && expansion[category] === "closed";
+            const collapsed = !search && expansion[category] !== "open";
             const title = categoryTranslations[category];
             const slug = category.replace(/[^a-z]+/gi, "-").toLowerCase();
             return (
@@ -549,9 +559,7 @@ export default function GroceryListScreen() {
                       <path d="m4 6 4 4 4-4" />
                     </svg>
                   </button>
-                  {shownPrices.has(category) && subtotal(items) && <span className="text-sm" data-testid={`category-subtotal-${slug}`}>{subtotal(items)}</span>}
-                  <button type="button" className="grocery-share-button grocery-price-toggle" onClick={() => togglePrices(category)} aria-pressed={shownPrices.has(category)}
-                    aria-label={`${copy("prices")} · ${title}`} data-testid={`category-prices-${slug}`}>$</button>
+                  {showPrices && subtotal(items) && <span className="text-sm" data-testid={`category-subtotal-${slug}`}>{subtotal(items)}</span>}
                 </header>
                 {!collapsed && <ul>{items.map(renderRow)}</ul>}
               </section>

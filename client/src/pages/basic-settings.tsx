@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { groceryPhoto } from "@/components/grocery-list/grocery-add-item";
 import { AccountAvatar } from "@/components/layout/app-nav";
-import { Check, Minus, Plus, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { PageContainer } from "@/components/layout/page-container";
 import * as AccordionPrimitive from "@radix-ui/react-accordion";
 import { ChevronDown, Search } from "lucide-react";
@@ -14,14 +14,16 @@ import { useHouseholdCopy } from "@/lib/household-copy";
 import { Link, useSearch } from "wouter";
 import { personalizeURL } from "@/hooks/use-cook-now";
 import { setGuestChoice, switchPerson, useAccountCopy, type Me } from "@/lib/account-copy";
+import { HouseholdMembers } from "@/components/household-members";
 import { allergens, cuisines, dietPatterns, foodPrefIds } from "@shared/food-rules";
 import { selectableDevices } from "@/lib/device-requirements";
 import { recipeNutrients } from "@shared/recipe-nutrition";
 import { RecipeCard, type RecipeCardData } from "@/components/recipe-card";
-import { Radio } from "@/components/household-controls";
+import { Counter, Radio } from "@/components/household-controls";
 import {
-  cookingPrefKeys, emptyMember, recipeDetails, householdServings, portionSizes, servingLimits,
+  cookingPrefKeys, emptyMember, recipeDetails,
   useBasicSettings, type BasicSettings, type IngredientChoice, type Member,
+  householdCounts,
 } from "@/lib/basic-settings";
 
 // Shared .chip (index.css). aria-pressed chips get their check mark from CSS; radios/switches add one explicitly.
@@ -95,21 +97,6 @@ function Toggle({ label, hint, on, onChange, testid }: { label: string; hint?: s
   );
 }
 
-function Stepper({ label, value, min, max, onChange, display, testid, fewer, more }:
-  { label: string; value: number; min: number; max: number; onChange: (v: number) => void; display: string; testid: string; fewer: string; more: string }) {
-  const btn = "flex h-11 w-11 items-center justify-center rounded-full disabled:opacity-40 hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring";
-  return (
-    <div className="mt-4">
-      <span className="text-base font-medium text-foreground" id={`${testid}-label`}>{label}</span>
-      <div role="group" aria-labelledby={`${testid}-label`} className="mt-2 inline-flex items-center rounded-full border border-input bg-card">
-        <button type="button" aria-label={fewer} disabled={value <= min} onClick={() => onChange(value - 1)} className={btn} data-testid={`${testid}-decrease`}><Minus className="h-4 w-4" aria-hidden="true" /></button>
-        <span className="min-w-20 text-center text-base font-medium" aria-live="polite" data-testid={`${testid}-value`}>{display}</span>
-        <button type="button" aria-label={more} disabled={value >= max} onClick={() => onChange(value + 1)} className={btn} data-testid={`${testid}-increase`}><Plus className="h-4 w-4" aria-hidden="true" /></button>
-      </div>
-    </div>
-  );
-}
-
 function Terms({ label, hint, placeholder, values, onChange, testid }: { label: string; hint?: string; placeholder: string; values: string[]; onChange: (v: string[]) => void; testid: string }) {
   const t = useSettingsCopy();
   const [draft, setDraft] = useState("");
@@ -156,51 +143,6 @@ function Badge({ hard }: { hard: boolean }) {
 }
 const Note = ({ children, testid }: { children: ReactNode; testid?: string }) => <p className="mt-4 rounded-lg bg-muted p-3 text-sm text-muted-foreground" data-testid={testid}>{children}</p>;
 
-function MemberCard({ member, index, onChange, onRemove }: { member: Member; index: number; onChange: (m: Member) => void; onRemove: () => void }) {
-  const t = useSettingsCopy();
-  const [open, setOpen] = useState(false);
-  const set = (patch: Partial<Member>) => onChange({ ...member, ...patch });
-  const restrictions = member.diets.length + member.allergies.length + member.customAllergies.length;
-  return (
-    <li className="rounded-xl border border-border bg-background p-3" data-testid={`member-${index}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="sr-only" htmlFor={`member-name-${member.id}`}>{t("name")}</label>
-        <input id={`member-name-${member.id}`} value={member.name} maxLength={40} onChange={e => set({ name: e.target.value })}
-          className={`${field} !mt-0 min-w-0 flex-1`} data-testid={`member-${index}-name`} />
-        <div role="radiogroup" aria-label={t("type")} className="flex gap-1">
-          {(["adult", "child"] as const).map(kind => (
-            <button key={kind} type="button" role="radio" aria-checked={member.kind === kind} onClick={() => set({ kind })} className={chip(member.kind === kind)} data-testid={`member-${index}-${kind}`}>{member.kind === kind && <Check className="h-3.5 w-3.5" aria-hidden="true" />}{t(kind)}</button>
-          ))}
-        </div>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={chip(open)} aria-label={t("details", { name: member.name })} data-testid={`member-${index}-details`}>
-          {t("detailsShort")}{restrictions ? ` · ${restrictions}` : ""}
-        </button>
-        <button type="button" onClick={onRemove} aria-label={t("removeMember", { name: member.name })} className="btn btn-text" data-testid={`member-${index}-remove`}>
-          <X className="h-3.5 w-3.5" aria-hidden="true" />{t("remove")}
-        </button>
-      </div>
-      {open && (
-        <div className="mt-1 border-t hairline pt-1">
-          <Chips label={t("diets")} options={dietPatterns} selected={member.diets} labelOf={d => t(`diet_${d}`)} onToggle={d => set({ diets: toggle(member.diets, d) })} testid={`member-${index}-diet`} />
-          <Chips label={t("allergies")} options={allergens} selected={member.allergies} labelOf={a => t(`allergen_${a}`)} onToggle={a => set({ allergies: toggle(member.allergies, a) })} testid={`member-${index}-allergy`} />
-          <Terms label={t("customAllergies")} hint={t("customAllergyHint")} placeholder={t("customAllergyPlaceholder")} values={member.customAllergies} onChange={customAllergies => set({ customAllergies })} testid={`member-${index}-custom-allergy`} />
-          <Choice label={t("memberPortion")} options={["household", ...portionSizes] as const} value={member.portion ?? "household"}
-            labelOf={p => (p === "household" ? t("sameAsHousehold") : t(`portion_${p}`))} onChange={p => set({ portion: p === "household" ? null : p })} testid={`member-${index}-portion`} />
-        </div>
-      )}
-      <details className="mt-2 border-t hairline pt-1" data-testid={`member-${index}-food`}>
-        <summary className="flex min-h-11 cursor-pointer items-center text-base font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" data-testid={`member-${index}-food-summary`}>
-          {t("foodPrefs")}{member.favorites.length + member.dislikes.length ? ` · ${member.favorites.length + member.dislikes.length}` : ""}
-        </summary>
-        <p className="text-sm text-muted-foreground">{t("foodPrefsHint")}</p>
-        <Ingredients label={t("memberLikes")} hint={t("favoritesHint")} values={member.favorites} onChange={favorites => set({ favorites })} testid={`member-${index}-favorite`} />
-        <Ingredients label={t("memberDislikes")} hint={t("dislikesHint")} values={member.dislikes} onChange={dislikes => set({ dislikes })} testid={`member-${index}-dislike`} />
-      </details>
-    </li>
-  );
-}
-
-/** Who is signed in, with their name, photo and Sign out; a guest gets Sign in, which reopens the sign-in screen. */
 function AccountCard() {
   const t = useAccountCopy();
   const me = useQuery<Me>({ queryKey: ["/api/auth/me"] }).data;
@@ -279,7 +221,7 @@ const sampleRecipe: Omit<RecipeCardData, "title"> = {
 };
 
 export default function BasicSettingsPage() {
-  const { dir, t: app } = useI18n();
+  const { dir, lang, t: app } = useI18n();
   const t = useSettingsCopy();
   const { settings: s, save, status, retry } = useBasicSettings();
   const h = useHouseholdCopy();
@@ -287,14 +229,20 @@ export default function BasicSettingsPage() {
   const fromSetup = new URLSearchParams(useSearch()).get("from") === "household";
   const edit = <K extends keyof BasicSettings>(section: K, patch: Partial<BasicSettings[K]>) =>
     save(current => ({ ...current, [section]: { ...(current[section] as object), ...patch } }));
-  const members = s.household.members;
-  const editMember = (id: string, next: Member) => save(c => ({ ...c, household: { ...c.household, members: c.household.members.map(m => (m.id === id ? next : m)) } }));
-  const addMember = (kind: Member["kind"]) => save(c => {
-    const n = c.household.members.filter(m => m.kind === kind).length + 1;
-    return { ...c, household: { ...c.household, members: [...c.household.members, emptyMember(kind, t(kind === "adult" ? "adultN" : "childN", { n }))] } };
+  const counts = householdCounts(s) ?? { adults: 0, kids: 0 };
+  /** + adds a member of that kind; − removes the last one of that kind (a blank one first). A fixed number becomes that many adults. */
+  const changeCount = (kind: Member["kind"], delta: number) => save(c => {
+    let members = c.household.servingsMode === "fixed" && !c.household.members.length
+      ? Array.from({ length: c.household.fixedServings }, (_, i) => emptyMember("adult", t("adultN", { n: i + 1 }))) : c.household.members;
+    if (delta > 0) members = [...members, emptyMember(kind, t(kind === "adult" ? "adultN" : "childN", { n: members.filter(m => m.kind === kind).length + 1 }))];
+    else {
+      const of = members.map((m, i) => ({ m, i })).filter(x => x.m.kind === kind);
+      const drop = (of.findLast(x => !x.m.diets.length && !x.m.allergies.length && !x.m.customAllergies.length) ?? of.at(-1))?.i;
+      if (drop === undefined) return c;
+      members = members.filter((_, i) => i !== drop);
+    }
+    return { ...c, household: { ...c.household, members, servingsMode: "auto" } };
   });
-  const adults = members.filter(m => m.kind === "adult").length;
-  const auto = householdServings({ ...s, household: { ...s.household, servingsMode: "auto" } });
   const devices = s.kitchen.devices;
   const minuteOptions = [15, 20, 30, 45, 60, 90, 120];
   const minutesSelect = (label: string, value: number | null, onChange: (v: number | null) => void, testid: string) => (
@@ -345,6 +293,7 @@ export default function BasicSettingsPage() {
         </div>
         <p className="mt-3 text-sm text-muted-foreground">{t("rulesExplain")}</p>
         <AccountCard />
+        <HouseholdMembers />
 
         <Accordion type="multiple" defaultValue={["recipe-view"]} className="mt-5">
           {/* Recipe View comes first and open: the sample card shows what a TableWise recipe looks like; the controls wait under Customize. */}
@@ -368,24 +317,10 @@ export default function BasicSettingsPage() {
             </details>
           </>)}
 
-          {section("household", t("household"), members.length ? t("householdSummary", { adults, children: members.length - adults }) : t("householdSummaryNone"), <>
-            {members.length === 0 && <Note testid="members-empty">{t("noMembers")}</Note>}
-            <ul className="mt-3 space-y-2">
-              {members.map((m, i) => <MemberCard key={m.id} member={m} index={i} onChange={next => editMember(m.id, next)}
-                onRemove={() => save(c => ({ ...c, household: { ...c.household, members: c.household.members.filter(x => x.id !== m.id) } }))} />)}
-            </ul>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" onClick={() => addMember("adult")} className={chip(false)} data-testid="add-adult"><Plus className="h-3.5 w-3.5" aria-hidden="true" />{t("addAdult")}</button>
-              <button type="button" onClick={() => addMember("child")} className={chip(false)} data-testid="add-child"><Plus className="h-3.5 w-3.5" aria-hidden="true" />{t("addChild")}</button>
-            </div>
-            <Choice label={t("portion")} options={portionSizes} value={s.household.portion} labelOf={p => t(`portion_${p}`)} onChange={portion => edit("household", { portion })} testid="household-portion" />
-            <Choice label={t("servings")} options={["auto", "fixed"] as const} value={s.household.servingsMode} labelOf={m => t(m === "auto" ? "servingsAuto" : "servingsFixed")}
-              onChange={servingsMode => edit("household", { servingsMode })} testid="servings-mode" />
-            {s.household.servingsMode === "fixed"
-              ? <Stepper label={t("servings")} value={s.household.fixedServings} min={servingLimits.min} max={servingLimits.max} display={String(s.household.fixedServings)}
-                  onChange={fixedServings => edit("household", { fixedServings })} testid="servings" fewer={t("fewer")} more={t("more")} />
-              : <p className="mt-2 text-sm" data-testid="servings-auto">{auto ? t("servingsAutoValue", { count: auto }) : t("servingsAutoNone")}</p>}
-            <p className="mt-1 text-sm text-muted-foreground">{t("servingsHint")}</p>
+          {section("household", t("household"), counts.adults + counts.kids ? t("householdSummary", { adults: counts.adults, children: counts.kids }) : t("householdSummaryNone"), <>
+            {/* Just the numbers for now (2026-11-29): per-member details, portion size and a fixed number come later. */}
+            <Counter label={h("adults")} value={counts.adults} canLess={counts.adults > 0} canMore={counts.adults + counts.kids < 12} onChange={d => changeCount("adult", d)} testid="count-adults" />
+            <Counter label={h("children")} value={counts.kids} canLess={counts.kids > 0} canMore={counts.adults + counts.kids < 12} onChange={d => changeCount("child", d)} testid="count-kids" />
           </>)}
 
           {section("dietary", t("dietary"), picked([...s.dietary.diets.map(d => t(`diet_${d}`)), ...s.dietary.allergies.map(a => t(`allergen_${a}`)), ...s.dietary.customAllergies], t("noRestrictions")), <>

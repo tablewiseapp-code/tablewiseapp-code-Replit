@@ -2,6 +2,7 @@ import { Component, useEffect, useState, type ReactNode } from "react";
 import { Switch, Route, Redirect, useSearch } from "wouter";
 import { syncWeekPlan } from "@/lib/meal-plan";
 import { syncSettings } from "@/lib/basic-settings";
+import { syncGroceryProgress } from "@/lib/grocery-progress";
 import Household from "@/pages/household";
 import Personalize from "@/pages/personalize";
 import { queryClient } from "./lib/queryClient";
@@ -26,6 +27,7 @@ import BasicSettings from "@/pages/basic-settings";
 import SharedGrocery from "@/pages/shared-grocery";
 import HomeTasks from "@/pages/home-tasks";
 import SignIn from "@/pages/sign-in";
+import JoinHousehold from "@/pages/join-household";
 import { choseGuest } from "@/lib/account-copy";
 
 function GroceryEntry() {
@@ -53,6 +55,7 @@ function Router() {
       <Route path="/grocery-list" component={GroceryEntry}/>
       <Route path="/settings" component={BasicSettings}/>
       <Route path="/shared/:token" component={SharedGrocery}/>
+      <Route path="/join/:token" component={JoinHousehold}/>
       <Route component={NotFound} />
     </Switch>
   );
@@ -82,7 +85,7 @@ function App() {
   useEffect(() => {
     const ask = choseGuest() || window.location.pathname.startsWith("/shared/") ? undefined
       : fetch("/api/auth/me").then(r => r.ok ? r.json() : {}).then((me: { email?: string | null }) => setAskSignIn(me.email === null)).catch(() => undefined);
-    Promise.all([syncWeekPlan().catch(() => undefined), syncSettings().catch(() => undefined), ask]).finally(() => setReady(true));
+    Promise.all([syncWeekPlan().catch(() => undefined), syncSettings().catch(() => undefined), syncGroceryProgress().catch(() => undefined), ask]).finally(() => setReady(true));
   }, []);
   return (
     <QueryClientProvider client={queryClient}>

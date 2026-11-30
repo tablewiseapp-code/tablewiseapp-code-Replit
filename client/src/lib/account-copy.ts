@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useI18n } from "@/lib/i18n";
 import { lockStorageKey, planStorageKey } from "@/lib/meal-plan";
 import { settingsKey } from "@/lib/basic-settings";
+import { groceryPrefsKey } from "@/lib/grocery-progress";
 
 const copy = {
   en: {
@@ -71,8 +72,8 @@ export const askToSignIn = () => { setGuestChoice(false); window.location.assign
 /** Who is signed in; email is null for a guest. */
 export type Me = { email: string | null; name?: string | null; photo?: string | null };
 
-/** The Week's and Basic Settings' browser copies belong to whoever was signed in; drop them so the next person loads their own. */
-export function switchPerson() {
-  try { [planStorageKey, lockStorageKey, settingsKey].forEach(key => localStorage.removeItem(key)); } catch {}
-  window.location.assign("/");
+/** The Week's, Basic Settings' and Groceries' browser copies belong to whoever was signed in; drop them so the next person loads their own. */
+export function switchPerson(to = "/") {
+  try { [planStorageKey, lockStorageKey, settingsKey, groceryPrefsKey].forEach(key => localStorage.removeItem(key)); } catch {}
+  window.location.assign(to);
 }

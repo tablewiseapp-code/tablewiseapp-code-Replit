@@ -250,7 +250,7 @@
   .grocery-photo-thumbnail { margin-inline-start: 27px; margin-block: 4px; }
 }
 .grocery-price-toggle[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
-/* Item price sits in the same column as the category "$" button (44px, the last control in both rows). */
+/* One "$" above the list turns prices on for every category; item prices sit in its 44px column. */
 .grocery-price-toggle { width: 44px; padding: 0; justify-content: center; }
 .grocery-item-price { flex: none; width: 44px; display: flex; justify-content: center; white-space: nowrap; font-size: var(--text-support); font-variant-numeric: tabular-nums; }
 .grocery-picture-status { order: 2; }
@@ -269,7 +269,7 @@
 }
 
 /* Whole-list estimate and search (2026-11-20). */
-.grocery-estimate { margin-top: 14px; padding: 12px 16px; border-radius: 14px; background: var(--accent); }
+.grocery-estimate { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 12px 16px; border-radius: 14px; background: var(--accent); }
 .grocery-estimate p { margin: 0; }
 .grocery-estimate p + p { margin-top: 4px; }
 .grocery-search { position: relative; display: block; margin-top: 12px; }

@@ -32,6 +32,7 @@ import { homeTaskInput, householdSettingsInput, weekPlanInput, weekStart } from 
 import { databaseWeekPlanStore, databaseHouseholdSettingsStore, type HouseholdSettingsStore, type WeekPlanStore } from "./week-plans";
 import { databaseRecipeMarkStore, type RecipeMarkStore } from "./recipe-marks";
 import { databaseAccountStore, installAccounts, type AccountStore } from "./accounts";
+import { databaseGroceryProgressStore, databaseHouseholdStore, installHouseholds, type GroceryProgressStore, type HouseholdStore } from "./households";
 import { shareToken, sharedListCreate, sharedListPatch, sharedItemCreate, sharedItemPatch, groceryNoteInput } from "./request-schemas";
 import { databaseGroceryStore, type GroceryStore } from "./shared-grocery";
 import { can, type Access } from "../shared/grocery-access";
@@ -63,6 +64,8 @@ export type RouteDependencies = {
   householdSettings?: HouseholdSettingsStore;
   recipeMarks?: RecipeMarkStore;
   accounts?: AccountStore;
+  households?: HouseholdStore;
+  groceryProgress?: GroceryProgressStore;
   grocery?: GroceryStore;
   youtube?: YouTubeImportStore;
 };
@@ -226,7 +229,7 @@ export async function registerRoutes(
     const video = typeof req.body?.url === "string" ? parseYouTubeUrl(req.body.url) : undefined;
     if (!video) return res.status(400).json({ error: "Enter a valid YouTube video link." });
     try {
-      const result = await youtube.importVideo(security.owner(req, res, true)!, req.body.url.trim().slice(0, 2048), video);
+      const result = await youtube.importVideo(security.personalOwner(req, res, true)!, req.body.url.trim().slice(0, 2048), video);
       res.status(result.existing ? 200 : 201).json(result);
     } catch {
       console.error("api_failure operation=youtube_import");
@@ -327,7 +330,7 @@ export async function registerRoutes(
     }
     if (parsed.data.stepAnalysis && !analyzeRecipe.isValidated(parsed.data, parsed.data.stepAnalysis)) return stale();
     // Guests can see the import page but must sign in to save (product owner, 2026-11-18).
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     if (!res.locals.accountOwner && owner !== "operator") return res.status(401).json({ error: "Sign in to import a recipe." });
     try {
       const recipe = await storage.createRecipe(parsed.data);
@@ -544,7 +547,7 @@ Rules:
       const request: RecipeGenerationRequest = { ...parsed.data, filters: filters as RecipeGenerationRequest["filters"] };
       const matches = await existingMatches(request);
       if (matches.length) return res.status(409).json({ error: "A matching recipe already exists.", matches });
-      const owner = security.owner(req, res, true)!;
+      const owner = security.personalOwner(req, res, true)!;
       if (!takeQuota(owner, res)) return;
       const draft = await generateDraft(request, res);
       const row = await drafts.create({ ownerId: owner, searchText: request.recipeName, request, draft, model: GENERATION_MODEL, promptVersion: NAMED_PROMPT_VERSION });
@@ -559,7 +562,7 @@ Rules:
 
   app.get("/api/recipe-drafts/:id", async (req, res) => {
     const id = draftId(req, res); if (!id) return;
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     try {
       const row = owner ? await drafts.get(id, owner) : undefined;
       if (!row) return notFound(res);
@@ -572,7 +575,7 @@ Rules:
 
   app.patch("/api/recipe-drafts/:id", async (req, res) => {
     const id = draftId(req, res); if (!id) return;
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     try {
       const row = owner ? await drafts.get(id, owner) : undefined;
       if (!row) return notFound(res);
@@ -598,7 +601,7 @@ Rules:
   app.post("/api/recipe-drafts/:id/regenerate", security.aiPermit, async (req, res) => {
     try {
       const id = draftId(req, res); if (!id) return;
-      const owner = security.owner(req, res, false);
+      const owner = security.personalOwner(req, res, false);
       const row = owner ? await drafts.get(id, owner) : undefined;
       if (!row) return notFound(res);
       if (row.status !== "draft") return res.status(409).json({ error: "This recipe was already approved." });
@@ -618,7 +621,7 @@ Rules:
 
   app.post("/api/recipe-drafts/:id/approve", async (req, res) => {
     const id = draftId(req, res); if (!id) return;
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     if (!owner) return notFound(res);
     try {
       const result = await drafts.approve(id, owner);
@@ -748,21 +751,21 @@ Rules:
   });
   // My recipes on /recipes: liked and imported recipe ids, and the recipes made ("I made it") with counts. Private to the owner.
   app.get("/api/my-recipes", async (req, res) => {
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     try { res.json(owner ? { ...await recipeMarks.list(owner), made: await cooking.made(owner) } : { liked: [], imported: [], made: [] }); }
     catch { cookingFailed(res, "my_recipes_list"); }
   });
   app.put("/api/recipe-likes/:id", async (req, res) => {
     const id = recipeId.safeParse(req.params.id);
     if (!id.success) return res.status(400).json({ error: "Invalid recipe identifier." });
-    const owner = security.owner(req, res, true)!;
+    const owner = security.personalOwner(req, res, true)!;
     try { await recipeMarks.add(owner, id.data, "liked"); res.status(204).end(); }
     catch (error) { isUnknownRecipe(error) ? res.status(404).json({ error: "Recipe not found." }) : cookingFailed(res, "recipe_like"); }
   });
   app.delete("/api/recipe-likes/:id", async (req, res) => {
     const id = recipeId.safeParse(req.params.id);
     if (!id.success) return res.status(400).json({ error: "Invalid recipe identifier." });
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     try { if (owner) await recipeMarks.remove(owner, id.data, "liked"); res.status(204).end(); }
     catch { cookingFailed(res, "recipe_unlike"); }
   });
@@ -782,6 +785,8 @@ Rules:
     try { await weekPlans.save(owner, input.data); res.status(204).end(); }
     catch { cookingFailed(res, "week_plan_save"); }
   });
+  // Invite a user: household members, invites, join and leave; and Groceries' ticked items, shared by the household.
+  installHouseholds(app, security, dependencies.households ?? databaseHouseholdStore(), dependencies.groceryProgress ?? databaseGroceryProgressStore(), dependencies.now);
   // My Basic Settings and Your household. Private to the owner; null until the first save.
   const householdSettings = dependencies.householdSettings ?? databaseHouseholdSettingsStore();
   app.get("/api/household-settings", async (req, res) => {
@@ -799,14 +804,14 @@ Rules:
   app.get("/api/cooking-sessions", async (req, res) => {
     const recipe = recipeId.safeParse(req.query.recipeId);
     if (!recipe.success) return res.status(400).json({ error: "Invalid recipe identifier." });
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     try { res.json(owner ? await cooking.list(owner, recipe.data) : []); }
     catch { cookingFailed(res, "cooking_list"); }
   });
   app.post("/api/cooking-sessions", async (req, res) => {
     const input = cookingSessionCreate.safeParse(req.body);
     if (!input.success) return res.status(400).json({ error: "Invalid cooking session." });
-    const owner = security.owner(req, res, true)!;
+    const owner = security.personalOwner(req, res, true)!;
     try {
       const session = await cooking.create(owner, input.data.id, input.data.recipeId);
       if (!session) return res.status(409).json({ error: "Please try again." });
@@ -820,7 +825,7 @@ Rules:
     const id = cookingSessionId.safeParse(req.params.id);
     const patch = cookingSessionPatch.safeParse(req.body);
     if (!id.success || !patch.success) return res.status(400).json({ error: "Invalid change." });
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     try {
       const session = owner ? await cooking.update(owner, id.data, patch.data) : undefined;
       if (!session) return sessionNotFound(res);
@@ -830,7 +835,7 @@ Rules:
   app.delete("/api/cooking-sessions/:id", async (req, res) => {
     const id = cookingSessionId.safeParse(req.params.id);
     if (!id.success) return res.status(400).json({ error: "Invalid cooking session." });
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     try {
       if (!owner || !await cooking.remove(owner, id.data)) return sessionNotFound(res);
       res.status(204).end();
@@ -841,7 +846,7 @@ Rules:
     const photo = cookingPhotoInput.safeParse(req.body);
     if (!id.success) return res.status(400).json({ error: "Invalid cooking session." });
     if (!photo.success) return res.status(400).json({ error: "This photo couldn't be used. Try a different one." });
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     try {
       const result = owner ? await cooking.addPhoto(owner, id.data, photo.data.image, photo.data.thumbnail) : { kind: "not_found" as const };
       if (result.kind === "not_found") return sessionNotFound(res);
@@ -852,7 +857,7 @@ Rules:
   app.get("/api/cooking-photos/:id", async (req, res) => {
     const id = cookingSessionId.safeParse(req.params.id);
     if (!id.success) return res.status(400).json({ error: "Invalid photo." });
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     try {
       const bytes = owner ? await cooking.photo(owner, id.data, req.query.size === "thumb") : undefined;
       if (!bytes) return res.status(404).json({ error: "Photo not found." });
@@ -864,7 +869,7 @@ Rules:
   app.delete("/api/cooking-photos/:id", async (req, res) => {
     const id = cookingSessionId.safeParse(req.params.id);
     if (!id.success) return res.status(400).json({ error: "Invalid photo." });
-    const owner = security.owner(req, res, false);
+    const owner = security.personalOwner(req, res, false);
     try {
       if (!owner || !await cooking.removePhoto(owner, id.data)) return res.status(404).json({ error: "Photo not found." });
       res.status(204).end();

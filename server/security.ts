@@ -173,12 +173,16 @@ export function installPilotSecurity(app: Express, config: PilotConfig, now = Da
     res.append("Set-Cookie", `${ownerCookie}=${fresh}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000${config.production ? "; Secure" : ""}`);
     return digest(fresh).toString("hex");
   };
+  // Liked, Imported by me, cooking history and AI drafts: the account's own owner, even inside a joined household.
+  const personalOwner = (req: Request, res: Response, mint: boolean): string | undefined =>
+    !tokenAuthorized(req) && res.locals.personalOwner ? res.locals.personalOwner as string : owner(req, res, mint);
   const isDraftWrite = (req: Request) => ["POST", "PATCH"].includes(req.method) &&
     /^\/(?:recipe-generations|recipe-drafts\/[^/]+(?:\/(?:regenerate|approve))?)\/?$/.test(req.path);
   const isCookingWrite = (req: Request) => ["POST", "PATCH", "DELETE"].includes(req.method) &&
     /^\/(?:cooking-sessions(?:\/[^/]+(?:\/photos)?)?|cooking-photos\/[^/]+|grocery-extras(?:\/[^/]+)?)\/?$/.test(req.path);
   const isGroceryWrite = (req: Request) =>
     (req.method === "PUT" && /^\/grocery-item-photos\/?$/.test(req.path)) ||
+    (req.method === "PATCH" && /^\/grocery-progress\/?$/.test(req.path)) ||
     (["PUT", "DELETE"].includes(req.method) && /^\/home-tasks\/[^/]+\/?$/.test(req.path)) ||
     (req.method === "PUT" && /^\/(?:week-plan|household-settings)\/?$/.test(req.path)) ||
     (["PUT", "DELETE"].includes(req.method) && /^\/recipe-likes\/[^/]+\/?$/.test(req.path)) ||
@@ -212,6 +216,12 @@ export function installPilotSecurity(app: Express, config: PilotConfig, now = Da
     if (req.method === "POST" && /^\/auth\/(?:sign-in|sign-out)\/?$/.test(req.path)) {
       if (!sameOrigin(req)) return res.status(403).json({ error: "Same-origin request required." });
       if (!consume(res, "sign-in:minute", 30, 60_000) || !consume(res, "sign-in:day", 2000, 86400_000)) return;
+      return next();
+    }
+    // Households: invite, join, leave, remove a member. Each route checks the account. Same-origin only and budgeted.
+    if (["POST", "DELETE"].includes(req.method) && /^\/household(?:\/[a-z-]+(?:\/[^/]+)?)?\/?$/.test(req.path)) {
+      if (!sameOrigin(req)) return res.status(403).json({ error: "Same-origin request required." });
+      if (!consume(res, "household-writes", 60, 60_000)) return;
       return next();
     }
     // Account profile (name and photo): the route turns guests away. Same-origin only and budgeted.
@@ -296,7 +306,7 @@ export function installPilotSecurity(app: Express, config: PilotConfig, now = Da
     `${name}=${value}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${config.production ? "; Secure" : ""}`;
   const forgetGuest = (res: Response) => res.append("Set-Cookie", cookie(ownerCookie, "", 0));
   const useAccounts = (handler: RequestHandler) => { resolveAccount = handler; };
-  return { useAccounts, aiPermit, requireOperator, requireAIEnabled, authorized, analyticsPilotPermit, owner, guestOwner, forgetGuest, readCookie, cookie, config };
+  return { useAccounts, aiPermit, requireOperator, requireAIEnabled, authorized, analyticsPilotPermit, owner, personalOwner, guestOwner, forgetGuest, readCookie, cookie, config };
 }
 
 export const apiErrorHandler: ErrorRequestHandler = (error, _req, res, next) => {

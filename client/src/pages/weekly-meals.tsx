@@ -41,7 +41,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { ActivePreferences } from "@/components/active-preferences";
 import { limitingReasons, matchCounts } from "@/lib/active-preferences";
 import { checkEligibility, dayLimit, hasWeeknightLimits, personalize, suggestReplacement } from "@/lib/preference-engine";
-import { restrictionText, settingsText } from "@/lib/settings-copy";
+import { memberLabel, restrictionText, settingsText } from "@/lib/settings-copy";
 import { RecipeSearchGeneration } from "@/components/recipe-search-generation";
 import { searchGenerationRequest } from "@/lib/recipe-drafts";
 import { generateCopy } from "@/lib/generate-recipe-copy";
@@ -335,7 +335,7 @@ function WeeklyMealsContent() {
     const notes = new Map<string, string>();
     for (const e of personalized.eligible) {
       const names = e.ranking.matches.filter(m => m.startsWith("likedBy:"))
-        .map(m => settings.household.members.find(x => x.id === m.slice(8))?.name).filter(Boolean);
+        .map(m => memberLabel(settings.household.members, m.slice(8), lang)).filter(Boolean);
       if (names.length) notes.set(e.recipe.id, names.length === 1 ? sText("likedByMember", { name: names[0]! }) : sText("likedByMany", { count: names.length }));
     }
     return notes;
@@ -346,7 +346,7 @@ function WeeklyMealsContent() {
   // Per-meal counts: the same rules and filters the list uses when that meal type is the one selected.
   const mealEligible = useMemo(() => personalize(recipes, settings, { meals: mealSlots }).eligible.map(e => e.recipe), [recipes, settings]);
   const mealCount = (meal: MealSlot) => mealEligible.filter(r => r.mealType === meal && matchesPage(r, { ...state.filters, mealType: [meal] })).length;
-  const memberName = (id: string) => settings.household.members.find(m => m.id === id)?.name ?? null;
+  const memberName = (id: string) => memberLabel(settings.household.members, id, lang);
   const replaceSelected = (oldId: string, newId: string) => {
     // Swap in place: the selection order and any planned dishes keep their positions.
     setState(prev => ({ ...prev, selectedIds: prev.selectedIds.map(id => (id === oldId ? newId : id)),
@@ -596,7 +596,7 @@ function WeeklyMealsContent() {
                       </div>
                       {!fit.eligible && (
                         <div className="mt-1 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900" role="alert" data-testid={`incompatible-${recipe.id}`}>
-                          <span>{sText("incompatible")}: {fit.reasons.map(r => restrictionText(lang, r, memberName)).join("; ")}</span>
+                          <span>{sText("incompatible")}: {fit.reasons.map(r => restrictionText(lang, r, id => memberLabel(settings.household.members, id, lang))).join("; ")}</span>
                           {replacement
                             ? <button type="button" onClick={() => replaceSelected(recipe.id, replacement.id)} data-testid={`replace-${recipe.id}`}
                                 className="min-h-9 rounded-full border border-amber-300 bg-white px-3 font-medium hover:bg-amber-100 disabled:opacity-50">{sText("replaceWith", { title: replacement.title })}</button>
@@ -1020,7 +1020,7 @@ function WeekCalendar() {
                 // The one rule, for this dish's meal and cooking day: a dish planned before the preferences changed is flagged, never removed.
                 const recipe = byId.get(batch.recipeId);
                 const fit = recipe && checkEligibility(recipe, settings, undefined, mealOf(batch), weekdayOf(batch.cookDate));
-                return fit && !fit.eligible ? household("noLongerFits", { why: fit.reasons.map(r => restrictionText(lang, r, id => settings.household.members.find(m => m.id === id)?.name ?? null)).join(", ") }) : null;
+                return fit && !fit.eligible ? household("noLongerFits", { why: fit.reasons.map(r => restrictionText(lang, r, id => memberLabel(settings.household.members, id, lang))).join(", ") }) : null;
               }} />
             <div className="mt-4 flex flex-wrap gap-2">
               <Link href="/meals?browse" className="btn btn-text -ms-2" data-testid="link-browse-recipes">{t("browse")}</Link>

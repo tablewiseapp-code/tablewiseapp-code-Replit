@@ -34,7 +34,31 @@ export function readGroceryPrefs(): GroceryPrefs {
     return { checked, expansion };
   } catch { return empty; }
 }
-export function saveGroceryPrefs(prefs: GroceryPrefs) {
+function writeGroceryPrefs(prefs: GroceryPrefs) {
   try { localStorage.setItem(groceryPrefsKey, JSON.stringify({ checked: [...prefs.checked], expansion: prefs.expansion })); }
   catch { /* checks still work for this visit */ }
+}
+// Ticked items are kept per owner on the server (the household's when joined), so everyone in it sees them.
+// The browser keeps a synchronous copy; expansion (open and closed categories) stays in this browser only.
+let queue: Promise<unknown> = Promise.resolve();
+const sendProgress = (add: string[], remove: string[]) => {
+  if (typeof fetch !== "function" || (!add.length && !remove.length)) return;
+  queue = queue.then(() => fetch("/api/grocery-progress", { method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ add: add.slice(0, 500), remove: remove.slice(0, 500) }), keepalive: true })).catch(() => undefined);
+};
+/** Saves the browser copy and sends only what changed, so two people ticking at once keep both ticks. */
+export function saveGroceryPrefs(prefs: GroceryPrefs) {
+  const before = readGroceryPrefs().checked;
+  writeGroceryPrefs(prefs);
+  sendProgress([...prefs.checked].filter(key => !before.has(key)), [...before].filter(key => !prefs.checked.has(key)));
+}
+/** Run once before pages read Groceries. The server copy wins; browser ticks with no server copy are uploaded once.
+ *  ponytail: another person's ticks appear on the next load, not live; poll on focus if people shop side by side. */
+export async function syncGroceryProgress() {
+  const response = await fetch("/api/grocery-progress");
+  if (!response.ok) return;
+  const server: unknown = await response.json();
+  const local = readGroceryPrefs();
+  if (!Array.isArray(server)) return sendProgress([...local.checked], []);
+  writeGroceryPrefs({ ...local, checked: new Set(server.filter((key): key is string => typeof key === "string")) });
 }

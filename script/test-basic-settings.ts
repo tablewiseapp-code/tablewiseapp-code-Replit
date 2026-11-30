@@ -247,7 +247,7 @@ test("active preference chips show exactly the saved values (none for defaults) 
     planning: { ...s.planning, meals: ["Dinner"], cookingDays: 4 } }));
   const en = activePreferenceChips(s, "en", meal);
   const text = (group: string) => en.filter(c => c.group === group).map(c => c.text);
-  assert.deepEqual(text("hard"), ["Gluten-free", "Allergy: milk (Leo)", "Devices: Stovetop · Microwave"]);
+  assert.deepEqual(text("hard"), ["Gluten-free", "Allergy: milk (Child 1)", "Devices: Stovetop · Microwave"]);
   assert.deepEqual(text("planning"), ["Adults: 1 · Children: 1", "2 servings", "Plans: Dinner", "4 cooking days"]);
   assert.deepEqual(text("soft"), ["Weekdays: up to 30 min", "Weekend: batch cooking", "Likes: Italian", "Dislikes: mushrooms"]);
   assert.ok(activePreferenceChips(s, "ru", meal).some(c => c.text === "Аллергия: молоко (Leo)"));

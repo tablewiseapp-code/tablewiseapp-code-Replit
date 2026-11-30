@@ -342,7 +342,10 @@ export const accounts = pgTable("accounts", {
   /** Optional resized JPEG data URL; photoVersion changes with it so its link can be cached. */
   photo: text("photo"),
   photoVersion: integer("photo_version").default(0).notNull(),
-}, table => [check("accounts_photo", sql`${table.photo} IS NULL OR length(${table.photo}) <= 280023`)]);
+  /** Joined another account's household: the owner whose household data (Week, Groceries, Home Tasks, Basic Settings)
+   * this account uses. Null = its own. Liked, Imported by me, cooking history and AI drafts always stay on owner_id. */
+  householdOwnerId: varchar("household_owner_id", { length: 64 }),
+}, table => [index("accounts_household_owner").on(table.householdOwnerId), check("accounts_photo", sql`${table.photo} IS NULL OR length(${table.photo}) <= 280023`)]);
 
 // Signed-in browsers. Only the SHA-256 of the session cookie is stored.
 export const accountSessions = pgTable("account_sessions", {
@@ -350,6 +353,21 @@ export const accountSessions = pgTable("account_sessions", {
   accountId: uuid("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 }, table => [index("account_sessions_account").on(table.accountId)]);
+
+// Invite links to a household. Only the SHA-256 of the token is stored; a link works once, for 7 days.
+export const householdInvites = pgTable("household_invites", {
+  tokenHash: varchar("token_hash", { length: 64 }).primaryKey(),
+  householdOwnerId: varchar("household_owner_id", { length: 64 }).notNull(),
+  createdBy: uuid("created_by").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, table => [index("household_invites_household").on(table.householdOwnerId)]);
+
+// Groceries' ticked items (keys of client/src/lib/grocery-progress.ts), one set per owner, so a household shares them.
+export const groceryProgress = pgTable("grocery_progress", {
+  ownerId: varchar("owner_id", { length: 64 }).primaryKey(),
+  checked: jsonb("checked").$type<string[]>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 // My recipes on /recipes: catalog recipes an owner liked or imported. Private to the owner; the recipe stays shared.
 export const recipeMarks = pgTable("recipe_marks", {

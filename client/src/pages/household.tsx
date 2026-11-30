@@ -5,7 +5,7 @@ import { Chip, Counter, KidFriendlySwitch, RequirementsEditor, toggle } from "@/
 import { useI18n } from "@/lib/i18n";
 import { useHouseholdCopy, type HouseholdKey } from "@/lib/household-copy";
 import { storageBlocked, useAccountCopy } from "@/lib/account-copy";
-import { settingsText } from "@/lib/settings-copy";
+import { memberLabel, settingsText } from "@/lib/settings-copy";
 import { personalizeURL } from "@/hooks/use-cook-now";
 import { FindMyDish } from "@/components/find-my-dish";
 import { useRecipeCatalog } from "@/hooks/use-week-workspace";
@@ -144,7 +144,7 @@ export default function Household() {
       {/* − never deletes a named person or their details: say who, and where to remove them. */}
       {(["adult", "child"] as const).some(kind => (kind === "adult" ? counts.adults : counts.kids) > 0 && !removable(kind)) && settings.household.members.some(m => !blank(m)) && (
         <p className="mt-3 rounded-lg bg-accent p-3 text-sm" data-testid="member-details">
-          {t("removeInSettings", { names: settings.household.members.filter(m => !blank(m)).map(m => m.name).join(", ") })}{" "}
+          {t("removeInSettings", { names: settings.household.members.filter(m => !blank(m)).map(m => memberLabel(settings.household.members, m.id, lang)).join(", ") })}{" "}
           <Link href="/settings?from=household" className="font-medium text-primary underline underline-offset-4" data-testid="link-members-settings">{t("openSettings")}</Link>
         </p>)}
       {required("peopleRequired")}

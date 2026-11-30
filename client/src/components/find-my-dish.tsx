@@ -3,11 +3,15 @@ import { Link, useLocation } from "wouter";
 import { Camera, Check, ChevronDown, Plus, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RecipeCard } from "@/components/recipe-card";
+import { RecipeLikeButton } from "@/components/recipe-like-button";
+import { useToast } from "@/hooks/use-toast";
+import { homeText } from "@/lib/home-copy";
+import { PinToDay, addDish, useDishAddedToast } from "@/components/pin-to-day";
+import { loadSettings } from "@/lib/basic-settings";
 import { Chip, offeredDiets, toggle } from "@/components/household-controls";
 import { useI18n } from "@/lib/i18n";
 import { onHandText, type OnHandKey } from "@/lib/on-hand-copy";
 import { settingsText } from "@/lib/settings-copy";
-import { loadSettings } from "@/lib/basic-settings";
 import { toPlannerRecipes } from "@/lib/planner-recipes";
 import { recipeText, useRecipeTranslations } from "@/lib/recipe-translation";
 import { askURL } from "@/hooks/use-cook-now";
@@ -84,8 +88,13 @@ const sheet = "bottom-0 top-auto max-h-[92dvh] w-full max-w-none translate-y-0 g
 /** Home → Find my dish: opens on an eligible main dish at once; a protein (and optional Leave out ingredients and
  * dietary needs) narrows it; tapping ingredients as had steers Try another. Never asks for setup and writes nothing;
  * its state lives only while the sheet is open. */
-export function FindMyDish({ open, onClose, catalog }: { open: boolean; onClose: () => void; catalog: Recipe[] }) {
+export function FindMyDish({ open, onClose, catalog, onPlanChanged }: { open: boolean; onClose: () => void; catalog: Recipe[]; onPlanChanged?: () => void }) {
   const { lang } = useI18n();
+  const added = useDishAddedToast(onPlanChanged);
+  const { toast } = useToast();
+  // Pin to a day: the one write this sheet makes, a new dish of the shown recipe cooked on the chosen day of next week (2026-11-29).
+  const pin = (recipeId: string, date: string) => addDish(recipeId, date).then(a => { onClose(); added(a); },
+    () => toast({ variant: "destructive", title: homeText(lang, "genSaveError") }));
   return (
     <Dialog open={open} onOpenChange={o => { if (!o) onClose(); }}>
       {open && <DialogContent data-testid="find-my-dish" className={sheet}
@@ -96,13 +105,13 @@ export function FindMyDish({ open, onClose, catalog }: { open: boolean; onClose:
           <DialogTitle>{onHandText(lang, "findDish")}</DialogTitle>
           <DialogDescription className="sr-only">{onHandText(lang, "examplesHint")}</DialogDescription>
         </DialogHeader>
-        <Search catalog={catalog} />
+        <Search catalog={catalog} onPin={pin} />
       </DialogContent>}
     </Dialog>
   );
 }
 
-function Search({ catalog }: { catalog: Recipe[] }) {
+function Search({ catalog, onPin }: { catalog: Recipe[]; onPin: (recipeId: string, date: string) => void }) {
   const { lang } = useI18n();
   const c = (key: OnHandKey, values?: Record<string, string | number>) => onHandText(lang, key, values);
   const s = (key: string) => settingsText(lang, key);
@@ -194,7 +203,9 @@ function Search({ catalog }: { catalog: Recipe[] }) {
     return <div className="grid gap-4" data-testid="find-my-dish-result">
       {picker}
       <p className="sr-only" aria-live="polite" data-testid="cook-now-announce">{timeText(lang, "showing", { title: recipeText(recipe, translations.get(recipe.id), lang as never).title })}</p>
-      <RecipeCard recipe={recipe} href={`/recipe/${encodeURIComponent(recipe.id)}`} row testId={`find-my-dish-recipe-${recipe.id}`} times={time.mode} ids={{ meta: "cook-now-times" }} />
+      {/* Top right of the sheet, left of Close (DialogContent is the positioned box). */}
+      <PinToDay onPin={d => onPin(recipe.id, d)} className="absolute end-12 top-3" />
+      <RecipeCard recipe={recipe} href={`/recipe/${encodeURIComponent(recipe.id)}`} row corner={<RecipeLikeButton recipeId={recipe.id} />} testId={`find-my-dish-recipe-${recipe.id}`} times={time.mode} ids={{ meta: "cook-now-times" }} />
       {names.length > 0 && <p className="text-sm" aria-live="polite" data-testid="find-my-dish-have">{c("youHave", { name: names.join(", ") })}</p>}
       <div>
         <h3 className="text-sm font-semibold" data-testid="find-my-dish-need-title">{c(allHad ? "haveAll" : "alsoNeed")}</h3>

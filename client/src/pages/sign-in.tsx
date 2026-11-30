@@ -19,7 +19,8 @@ export default function SignIn({ onGuest }: { onGuest: () => void }) {
     try {
       const response = await fetch("/api/auth/sign-in", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: form.get("email"), password: form.get("password") }) });
-      if (response.ok) { setGuestChoice(false); return switchPerson(); }
+      // An invite link (/join/…) comes back to itself after sign-in; anything else opens Home.
+      if (response.ok) { setGuestChoice(false); return switchPerson(window.location.pathname.startsWith("/join/") ? window.location.pathname : "/"); }
       setError(errors[response.status] ?? "failed");
     } catch { setError("failed"); }
     setBusy(false);

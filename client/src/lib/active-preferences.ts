@@ -1,7 +1,7 @@
 // What My Basic Settings currently does to Weekly Meals, as short chips. Pure: only configured values appear.
 import { cookingPrefKeys, defaultSettings, householdServings, type BasicSettings } from "./basic-settings";
 import type { Eligibility } from "./preference-engine";
-import { restrictionText, settingsText } from "./settings-copy";
+import { memberLabel, restrictionText, settingsText } from "./settings-copy";
 
 export type PreferenceChip = { group: "hard" | "planning" | "soft"; text: string; id: string };
 
@@ -19,9 +19,9 @@ export function activePreferenceChips(s: BasicSettings, lang: string, mealLabel:
   s.dietary.allergies.forEach(x => add("hard", `allergy-${x}`, t("chipAllergy", { allergen: lower(`allergen_${x}`) })));
   s.dietary.customAllergies.forEach(x => add("hard", `allergy-${x}`, t("chipAllergy", { allergen: x })));
   for (const m of s.household.members) {
-    m.diets.forEach(x => add("hard", `diet-${x}-${m.id}`, `${t(`diet_${x}`)} (${m.name})`));
-    m.allergies.forEach(x => add("hard", `allergy-${x}-${m.id}`, `${t("chipAllergy", { allergen: lower(`allergen_${x}`) })} (${m.name})`));
-    m.customAllergies.forEach(x => add("hard", `allergy-${x}-${m.id}`, `${t("chipAllergy", { allergen: x })} (${m.name})`));
+    m.diets.forEach(x => add("hard", `diet-${x}-${m.id}`, `${t(`diet_${x}`)} (${memberLabel(s.household.members, m.id, lang)})`));
+    m.allergies.forEach(x => add("hard", `allergy-${x}-${m.id}`, `${t("chipAllergy", { allergen: lower(`allergen_${x}`) })} (${memberLabel(s.household.members, m.id, lang)})`));
+    m.customAllergies.forEach(x => add("hard", `allergy-${x}-${m.id}`, `${t("chipAllergy", { allergen: x })} (${memberLabel(s.household.members, m.id, lang)})`));
   }
   if (s.kitchen.devices) add("hard", "devices", s.kitchen.devices.length ? t("chipDevices", { list: s.kitchen.devices.map(x => t(`device_${x}`)).join(" · ") }) : t("chipNoDevices"));
   const longest = Math.max(s.cooking.weekdayMax ?? 0, s.cooking.weekendMax ?? 0);

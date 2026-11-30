@@ -182,6 +182,11 @@ export const bulkGroceryExtras = z.array(z.object({
 }).strict()).min(1).max(50);
 
 // Sign in. A new email creates the account with this password.
+// Invite a user: the token from an invite link (/join/<token>).
+export const householdJoin = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{32}$/) }).strict();
+// Groceries' ticked items: keys to tick and untick (client/src/lib/grocery-progress.ts).
+const progressKeys = z.array(z.string().min(1).max(400)).max(500);
+export const groceryProgressPatch = z.object({ add: progressKeys, remove: progressKeys }).strict();
 // Account profile: send only what changes; null clears it.
 export const profileInput = z.object({
   name: z.string().trim().min(1).max(60).nullable().optional(),

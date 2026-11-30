@@ -22,6 +22,8 @@ const copy = {
   checked: ["Checked items", "Купленные товары", "פריטים שסומנו"],
   uncategorized: ["Manually Added", "Добавлено вручную", "נוספו ידנית"],
   emptyMine: ["Add groceries or household products to your list.", "Добавьте продукты или товары для дома.", "הוסיפו מצרכים או מוצרים לבית."],
+  expandAll: ["Expand all", "Развернуть все", "לפתוח הכול"],
+  collapseAll: ["Collapse all", "Свернуть все", "לסגור הכול"],
   prices: ["Estimated cost", "Примерная стоимость", "עלות משוערת"],
   remove: ["Remove item", "Удалить товар", "הסרת פריט"],
   removeTitle: ["Remove", "Удалить", "להסיר"],

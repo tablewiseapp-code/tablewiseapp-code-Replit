@@ -8,12 +8,13 @@ import { usePlannerCopy } from "@/lib/planner-copy";
 import { batchTotal, currentMeal, isNamed, mealOf, mealSlots, type MealSlot } from "@shared/cooking-plan";
 import { baseServings } from "@/lib/ingredient-scale";
 import { calendarDate, currentWeek, plannerRecipeURL } from "@/lib/week-plan";
-import { MealGenerator, type MealAdded, type MealTarget } from "@/components/meal-generator";
+import { MealGenerator, type MealTarget } from "@/components/meal-generator";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
 import { useRecipeCatalog } from "@/hooks/use-week-workspace";
 import { askURL } from "@/hooks/use-cook-now";
 import { FindMyDish } from "@/components/find-my-dish";
+import { useDishAddedToast } from "@/components/pin-to-day";
 import { exampleDishes } from "@/lib/find-my-dish";
 import { toPlannerRecipes } from "@/lib/planner-recipes";
 import { onHandText } from "@/lib/on-hand-copy";
@@ -70,17 +71,7 @@ export default function Home() {
     add?.closest("details")?.setAttribute("open", ""); // an empty meal is collapsed; reopen it so focus lands
     add?.focus();
   });
-  const added = ({ batchId, recipeId, date }: MealAdded) => {
-    setPlan(readPlan());
-    toast({ title: date === today ? text("genAdded")
-      : text("genPinned", { day: new Date(`${date}T12:00:00`).toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "short" }) }), action: <ToastAction altText={text("genUndo")} data-testid="home-meal-undo" onClick={() => {
-      // Only this dish is undone, and only while it is still that recipe on that date.
-      const current = readPlan();
-      const dish = current.batches.find(b => b.id === batchId);
-      if (!dish || dish.recipeId !== recipeId || dish.cookDate !== date) { toast({ title: text("genUndoGone") }); return; }
-      try { writePlan(removeBatch(current, batchId)); setPlan(readPlan()); } catch { toast({ variant: "destructive", title: text("genSaveError") }); }
-    }}>{text("genUndo")}</ToastAction> });
-  };
+  const added = useDishAddedToast(() => setPlan(readPlan()));
 
   // Remove dish: the same action as the Week's "⋯" menu (the whole dish, every serving date), with Undo.
   const p = usePlannerCopy();
@@ -259,7 +250,7 @@ export default function Home() {
         </div>
       </PageContainer>
       <MealGenerator target={generating} catalog={catalog.data ?? []} onClose={meal => { setGenerating(null); focusAdd(meal); }} onAdded={added} />
-      <FindMyDish open={finding && !!catalog.data} onClose={() => setFinding(false)} catalog={catalog.data ?? []} />
+      <FindMyDish open={finding && !!catalog.data} onClose={() => setFinding(false)} catalog={catalog.data ?? []} onPlanChanged={() => setPlan(readPlan())} />
       <TaskDialog task={editing} onClose={() => setEditing(null)} />
     </div>
   );

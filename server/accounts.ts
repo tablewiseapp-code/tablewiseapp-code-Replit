@@ -9,7 +9,7 @@ import { RequestBudget, type installPilotSecurity } from "./security";
 type Database = Omit<typeof import("./db").db, "$client">;
 type Security = ReturnType<typeof installPilotSecurity>;
 type Account = { id: string; email: string; passwordHash: string | null; ownerId: string };
-export type SignedIn = { id: string; email: string; ownerId: string; name: string | null; hasPhoto: boolean; photoVersion: number };
+export type SignedIn = { id: string; email: string; ownerId: string; householdOwnerId: string | null; name: string | null; hasPhoto: boolean; photoVersion: number };
 
 const sessionCookie = "tablewise_session";
 const sessionDays = 30;
@@ -56,7 +56,7 @@ export function databaseAccountStore(connection?: Database): AccountStore {
       await (await database()).insert(accountSessions).values({ accountId, tokenHash, expiresAt });
     },
     async session(tokenHash) {
-      const [row] = await (await database()).select({ id: accounts.id, email: accounts.email, ownerId: accounts.ownerId,
+      const [row] = await (await database()).select({ id: accounts.id, email: accounts.email, ownerId: accounts.ownerId, householdOwnerId: accounts.householdOwnerId,
         name: accounts.displayName, hasPhoto: sql<boolean>`${accounts.photo} IS NOT NULL`, photoVersion: accounts.photoVersion })
         .from(accountSessions).innerJoin(accounts, eq(accounts.id, accountSessions.accountId))
         .where(and(eq(accountSessions.tokenHash, tokenHash), gt(accountSessions.expiresAt, new Date())));
@@ -97,7 +97,8 @@ export function installAccounts(app: Express, security: Security, store: Account
     if (!tokenHash) return next();
     try {
       const account = await store.session(tokenHash);
-      if (account) { res.locals.accountOwner = account.ownerId; res.locals.account = account; }
+      // Household data follows the joined household; recipe marks, cooking history and AI drafts stay personal.
+      if (account) { res.locals.accountOwner = account.householdOwnerId ?? account.ownerId; res.locals.personalOwner = account.ownerId; res.locals.account = account; }
       else res.append("Set-Cookie", security.cookie(sessionCookie, "", 0));
       next();
     } catch {
