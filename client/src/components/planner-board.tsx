@@ -1,5 +1,6 @@
 // The Week's cooking days (docs/cooking-plan.md): one group per date, Monday to Sunday. A dish appears once, on the day it
 // is cooked; its card shows how much to make and the dates it serves. Every action is a visible, labelled button.
+import { dayNutrition, type NutritionGoals } from "@/lib/day-nutrition";
 import { useRef, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeftRight, ChevronDown, Minus, MoveDown, MoveUp, PenLine, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
@@ -60,6 +61,8 @@ type Props = {
   options: (date: string, meal?: MealSlot, replacing?: string) => PlannerRecipe[];
   /** A cooking day's time budget line; `setDayTime` saves that weekday's override (null = the weekly default). */
   dayTime?: (date: string, dishes: Batch[]) => DayTime | null;
+  /** Daily nutrition goals (Basic Settings); a day with dishes eaten shows its estimated total against them. */
+  goals?: NutritionGoals;
   setDayTime?: (date: string, limit: TimeLimit | null) => void;
   /** Why the dishes of `from` cannot move to `to` (the destination day's time limit), else null. */
   moveProblem?: (from: string, to: string) => string | null;
@@ -254,7 +257,7 @@ function NamedDishCard({ batch, props, onOpen }: { batch: Batch; props: Props; o
 }
 
 export function PlannerBoard(props: Props) {
-  const { plan, week, today, lang, recipes, commit, options, onPicked, household, cookingDays, meals } = props;
+  const { plan, week, today, lang, recipes, commit, options, onPicked, household, cookingDays, meals, goals } = props;
   const t = usePlannerCopy();
   const { t: ti, dir } = useI18n();
   const { toast } = useToast();
@@ -285,6 +288,7 @@ export function PlannerBoard(props: Props) {
           const rows = mealSlots.filter(m => (scheduled && meals.includes(m)) || dishes.some(b => mealOf(b) === m));
           const stacked = dishes.length >= 3;
           // Dishes cooked earlier and eaten this day: "Tacos · Ready from Mon".
+          const nutrition = goals && (goals.calories || goals.protein) ? dayNutrition(plan.batches, date, recipes, meals) : null;
           const ready = plan.batches.filter(b => b.cookDate < date && b.serves.some(s => s.date === date) && shown(b, recipes));
           const time = scheduled ? props.dayTime?.(date, dishes) ?? null : null;
           const add = (
@@ -322,6 +326,14 @@ export function PlannerBoard(props: Props) {
               {ready.length > 0 && <ul className="text-sm text-muted-foreground" data-testid={`day-ready-${date}`}>
                 {ready.map(b => <li key={b.id} data-testid={`ready-${date}-${b.id}`}>{dishTitle(b, recipes)} · {t("readyFrom", { day: dates.weekday(b.cookDate) })}</li>)}
               </ul>}
+              {nutrition && <p className="text-sm text-muted-foreground" data-testid={`day-nutrition-${date}`}>
+                {t("nutritionDay", { values: [
+                  ...(goals?.calories ? [t("kcalOf", { value: dates.number(nutrition.calories), goal: dates.number(goals.calories) })] : []),
+                  ...(goals?.protein ? [t("proteinOf", { value: dates.number(nutrition.protein), goal: dates.number(goals.protein) })] : []),
+                ].join(" · ") })}
+                {nutrition.partial && <span className="block" data-testid={`day-nutrition-partial-${date}`}>
+                  {nutrition.missing ? t("partialMissing", { count: nutrition.missing }) : t("partialMeals")}</span>}
+              </p>}
               {time && <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground" data-testid={`day-time-${date}`}>
                 <button type="button" className={`${text} -ms-2 text-start`} onClick={() => setModal({ kind: "time", date })} data-testid={`day-time-button-${date}`}
                   aria-label={timeText(lang, "dayTime", { date: dates.long(date), limit: time.label })}>{time.label}</button>

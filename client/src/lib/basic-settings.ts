@@ -95,6 +95,8 @@ export type BasicSettings = {
   recipeView: RecipeView;
   /** Home Tasks' Music shortcut: the provider link chosen on first use (https only); null = not chosen. */
   musicLink: string | null;
+  /** Daily goals for one adult (2026-11-29): the Week shows each day's estimated total against them. Display only. */
+  nutritionGoals: { calories: number | null; protein: number | null };
 };
 
 export const defaultSettings = (): BasicSettings => ({
@@ -106,7 +108,7 @@ export const defaultSettings = (): BasicSettings => ({
   planning: { meals: ["Breakfast", "Lunch", "Dinner"], cookingDays: 7, leftovers: "none", repeatFavorites: false, variety: "balanced", novelty: "balanced",
     mealRules: { Breakfast: noRule(), Lunch: noRule(), Dinner: noRule() } },
   shopping: { budgetFriendly: false, reuseIngredients: false, pantry: [], stores: [], storesAsked: false },
-  setup: defaultSetup(), recipeView: defaultRecipeView(), musicLink: null,
+  setup: defaultSetup(), recipeView: defaultRecipeView(), musicLink: null, nutritionGoals: { calories: null, protein: null },
 });
 
 /** A saved music link: an https URL of at most 500 characters, else null. */
@@ -114,6 +116,9 @@ export function musicLink(v: unknown): string | null {
   if (typeof v !== "string" || v.length > 500) return null;
   try { return new URL(v.trim()).protocol === "https:" ? new URL(v.trim()).href : null; } catch { return null; }
 }
+
+/** A daily goal: a whole number in range, else null (no goal). */
+export const goal = (v: unknown, min: number, max: number) => (Number.isInteger(v) && (v as number) >= min && (v as number) <= max ? v as number : null);
 
 // ---- Sanitizing: unknown/invalid values are dropped field by field, never the whole document. ----
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -215,6 +220,7 @@ export function sanitizeSettings(raw: unknown): BasicSettings {
       mealRules: Object.fromEntries(mealSlots.map(m => [m, mealRule(obj(p.mealRules)[m])])) as Record<MealSlot, MealRule> },
     shopping: { budgetFriendly: bool(s.budgetFriendly), reuseIngredients: bool(s.reuseIngredients), pantry: terms(s.pantry), stores: sanitizeStores(s.stores), storesAsked: bool(s.storesAsked) },
     setup: setup(r.setup), recipeView: recipeView(r.recipeView), musicLink: musicLink(r.musicLink),
+    nutritionGoals: { calories: goal(obj(r.nutritionGoals).calories, 500, 8000), protein: goal(obj(r.nutritionGoals).protein, 10, 500) },
   };
 }
 

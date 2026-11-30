@@ -1001,7 +1001,7 @@ function WeekCalendar() {
               }}
               options={(date, meal, replacing) => dishOptions(recipes ?? [], settings, weekdayOf(date), { seed: week, fits, fallback, chosen: planned, meal,
                 others: recipesOn(ready.plan, date, replacing) })}
-              dayTime={dayTime} setDayTime={setDayTime} moveProblem={moveProblem}
+              dayTime={dayTime} goals={settings.nutritionGoals} setDayTime={setDayTime} moveProblem={moveProblem}
               warning={batch => {
                 // The one rule, for this dish's meal and cooking day: a dish planned before the preferences changed is flagged, never removed.
                 const recipe = byId.get(batch.recipeId);

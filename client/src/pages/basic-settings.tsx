@@ -439,6 +439,20 @@ export default function BasicSettingsPage() {
             <Note>{t("difficultyDeferred")}</Note>
           </>)}
 
+          {/* Daily nutrition goals (2026-11-29): display only, on the Week's days. Saved when the field loses focus. */}
+          {section("goals", t("goals"), [s.nutritionGoals.calories && `${s.nutritionGoals.calories} kcal`, s.nutritionGoals.protein && `${s.nutritionGoals.protein} g`].filter(Boolean).join(" · ") || t("goalsNone"), <>
+            <p className="text-sm text-muted-foreground">{t("goalsHint")}</p>
+            <div className="flex flex-wrap gap-4">
+              {(["calories", "protein"] as const).map(key => (
+                <label key={key} className="text-sm font-medium text-foreground">{t(key === "calories" ? "goalCalories" : "goalProtein")}
+                  <input key={s.nutritionGoals[key] ?? ""} type="number" inputMode="numeric" min={key === "calories" ? 500 : 10} max={key === "calories" ? 8000 : 500}
+                    defaultValue={s.nutritionGoals[key] ?? ""} className={field} data-testid={`goal-${key}`}
+                    onBlur={e => edit("nutritionGoals", { [key]: e.target.value === "" ? null : Math.round(Number(e.target.value)) })} />
+                </label>
+              ))}
+            </div>
+          </>)}
+
           {/* The Week's evenings per week (setup.evenings, null = TableWise chooses); the Week's "Your cooking days" edits the same value. */}
           {section("planning", t("planning"), s.setup.evenings === null ? t("letTableWiseChoose") : t("days", { n: s.setup.evenings }), <>
             <p className="mb-1.5 mt-2 text-base font-medium text-foreground" id="plan-days-label">{t("planDaysQ")}</p>

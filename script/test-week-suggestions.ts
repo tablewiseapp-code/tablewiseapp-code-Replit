@@ -247,3 +247,23 @@ console.log("week suggestions: ok");
   assert.deepEqual(addLeftoverDays(plan, week, household, new Set()).batches, plan.batches, "other dishes untouched");
   console.log("cook extra: ok");
 }
+
+{ // Daily nutrition goals (2026-11-29): one serving of each dish eaten that day; partial when data or a meal is missing.
+  const { dayNutrition } = await import("../client/src/lib/day-nutrition");
+  const household = { adults: 2, kids: 0 };
+  let plan = addBatch(emptyPlan(), "soup", "2026-11-23", household, "a");
+  plan = setServes(plan, "a", [{ date: "2026-11-23", adults: 2, kids: 0 }, { date: "2026-11-24", adults: 2, kids: 0 }]);
+  plan = addBatch(plan, "pasta", "2026-11-24", household, "b");
+  plan = addBatch(plan, "unknown", "2026-11-24", household, "c", "Lunch");
+  const recipes = new Map<string, never>([
+    ["soup", { perServing: { calories: 400.4, protein: 30 } } as never],
+    ["pasta", { perServing: { calories: 700, protein: 25.6 } } as never],
+    ["unknown", {} as never],
+  ]);
+  assert.deepEqual(dayNutrition(plan.batches, "2026-11-23", recipes, ["Dinner"]), { calories: 400, protein: 30, dishes: 1, missing: 0, partial: false });
+  assert.deepEqual(dayNutrition(plan.batches, "2026-11-24", recipes, ["Dinner"]), { calories: 1100, protein: 56, dishes: 3, missing: 1, partial: true },
+    "Monday's soup counts on Tuesday too; a dish without data makes it partial");
+  assert.equal(dayNutrition(plan.batches, "2026-11-23", recipes, ["Lunch", "Dinner"])!.partial, true, "an unplanned meal makes it partial");
+  assert.equal(dayNutrition(plan.batches, "2026-11-25", recipes, ["Dinner"]), null);
+  console.log("day nutrition: ok");
+}
